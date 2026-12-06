@@ -1,0 +1,846 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#eef1f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15181c" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ジカンライン">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<style>
+:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{margin:0;font:14px system-ui,sans-serif}
+img{max-width:100%}
+[hidden]{display:none!important}
+</style>
+<title>ジカンライン</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;700;900&family=Zen+Kaku+Gothic+New:wght@400;500;700;900&display=swap">
+<style>
+/* Layout: 縦の時間軸(1時間=100px)。左に時刻、軸上にカプセル、右に予定名。残り時間はカプセルの色帯が減って示す。 */
+:root{
+  --bg:#eef1f3; --surface:#f0f3f4; --fg:#1c1f23; --muted:#5f6670; --line:#cdd3d9;
+  --accent:#3d5a75; --accent-ink:#2c4358; --coral:#e5b24a; --teal:#5fae9a; --slate:#7a7fb5; --sky:#4f8fc7; --nowc:#e8453c; --on-accent:#ffffff; --today-bg:#fbfcfd; --today-ink:#2c4358;
+  --font:"DM Sans","Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
+  --mono:"DM Mono","Zen Kaku Gothic New",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15181c; --surface:#1d2127; --fg:#e6eaee; --muted:#9aa2ad; --line:#323840;
+    --accent:#8fb0d0; --accent-ink:#b4cde4; --coral:#e8bf62; --teal:#74c0ac; --slate:#9aa0d0; --sky:#6fa8dc; --nowc:#ff6a5c; --on-accent:#10202e; --today-bg:#dfe6ec; --today-ink:#2c4358; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15181c; --surface:#1d2127; --fg:#e6eaee; --muted:#9aa2ad; --line:#323840;
+  --accent:#8fb0d0; --accent-ink:#b4cde4; --coral:#e8bf62; --teal:#74c0ac; --slate:#9aa0d0; --sky:#6fa8dc; --nowc:#ff6a5c; --on-accent:#10202e; --today-bg:#dfe6ec; --today-ink:#2c4358; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:0 140px;font-variant-numeric:tabular-nums}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
+:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+.wrap{max-width:560px;margin:0 auto}
+.k-wake{--c:var(--coral)} .k-work{--c:var(--sky)} .k-life{--c:var(--teal)} .k-night{--c:var(--slate)}
+
+/* header */
+.top{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:5;padding-block:14px 8px}
+.ttl{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.ttl h1{margin:0;font-size:26px;font-weight:900;letter-spacing:.01em;line-height:1.2}
+.yr{color:var(--accent)}
+.nav{display:flex;gap:4px;align-items:center}
+.nav button{width:36px;height:36px;border-radius:50%;font-size:22px;color:var(--accent-ink);display:grid;place-items:center;text-align:center}
+.nav .todaybtn{width:auto;padding:0 12px;font-size:13px;font-weight:700;background:var(--surface);border:1px solid var(--line);border-radius:18px}
+.week{display:grid;grid-template-columns:repeat(7,1fr);margin-top:10px}
+.wd{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--muted);font-size:12px;text-align:center}
+.wd b{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font-size:17px;font-weight:700;color:var(--fg)}
+.wd.on b{background:var(--accent);color:var(--on-accent)}
+.wd.td b{background:var(--today-bg);color:var(--today-ink);box-shadow:inset 0 0 0 2px var(--accent),0 1px 5px rgba(30,50,90,.16)}
+.wd.td.on b{background:var(--today-bg);color:var(--today-ink);box-shadow:inset 0 0 0 2.5px var(--accent-ink),0 1px 5px rgba(30,50,90,.2)}
+
+/* timeline */
+.tl{position:relative;margin-top:8px}
+.hr{position:absolute;left:0;width:52px;text-align:right;transform:translateY(-50%);font-family:var(--mono);font-size:12px;color:var(--muted)}
+.hl{position:absolute;left:128px;right:0;border-top:1px solid var(--line);opacity:.6}
+.axis{position:absolute;left:89px;width:2px;background:repeating-linear-gradient(to bottom,var(--line) 0 6px,transparent 6px 11px)}
+.axis-on{position:absolute;left:89px;top:0;width:2px;background:var(--accent);opacity:.7;border-radius:1px}
+.it{position:absolute;left:0;right:0}
+.cap{position:absolute;left:64px;top:0;width:52px;border-radius:26px;overflow:hidden;background:var(--surface);box-shadow:inset 0 0 0 1px var(--line)}
+.cap{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.it.drag{z-index:4}
+.it.drag .cap{cursor:grabbing;box-shadow:0 8px 22px rgba(30,50,90,.3),inset 0 0 0 1.5px var(--c)}
+.dlbl{position:absolute;left:0;top:6px;width:54px;text-align:right;font-weight:900;font-size:15px;color:var(--accent-ink);background:var(--bg);line-height:22px}
+.cap::before{content:"";position:absolute;inset:0;background:var(--c);opacity:.2}
+.fill{position:absolute;left:0;right:0;bottom:0;background:var(--c);transition:height .6s ease}
+.ic{position:absolute;left:0;right:0;top:9px;display:flex;justify-content:center;color:var(--fg);opacity:.82}
+.txt{position:absolute;left:128px;right:48px;top:0;display:block;padding-top:1px}
+.txt .t{display:block;font-size:17px;font-weight:700;line-height:1.35;word-break:break-word}
+.txt .s{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.rem{color:var(--accent-ink);font-weight:700;font-size:13px}
+.rep{color:var(--muted);margin-right:3px}
+.chk{color:var(--on-accent);position:absolute;right:0;top:5px;width:30px;height:30px;border-radius:50%;border:2px solid var(--c);display:grid;place-items:center}
+.chk svg{opacity:0}
+.done{--c:var(--muted)}
+.done .chk{background:var(--c)}
+.done .chk svg{opacity:1}
+.done .t{color:var(--muted);text-decoration:line-through}
+.done .fill{opacity:.35}
+.now{position:absolute;left:0;right:0;height:0;border-top:1.5px solid var(--nowc);z-index:3;pointer-events:none}
+.nl{position:absolute;left:0;width:54px;text-align:right;top:-11px;font-size:15px;font-weight:900;line-height:22px;background:var(--bg);color:var(--fg)}
+.nd{position:absolute;left:85px;top:-5.5px;width:10px;height:10px;border-radius:50%;background:var(--nowc)}
+.empty{position:absolute;left:128px;right:0;top:110px;color:var(--muted);font-size:14px}
+
+/* generic lists */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.list{display:flex;flex-direction:column;gap:10px;margin:12px 0 0;padding:0;list-style:none}
+.row{display:flex;align-items:center;gap:12px}
+.row .grow{flex:1;min-width:0}
+.row .t{font-weight:700;word-break:break-word}
+.row .s{font-size:12px;color:var(--muted)}
+.circ{color:var(--on-accent);width:28px;height:28px;border-radius:50%;border:2px solid var(--accent);flex:none;display:grid;place-items:center}
+.circ svg{opacity:0}
+.circ.on{background:var(--accent)}
+.circ.on svg{opacity:1}
+.pill{display:inline-block;border-radius:12px;padding:1px 9px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--accent) 22%,var(--surface));color:var(--accent-ink)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:20px;padding:8px 16px;font-weight:700;background:var(--accent);color:var(--on-accent);text-align:center}
+.btn.sub{background:var(--surface);color:var(--accent-ink);border:1px solid var(--line)}
+.btn.danger{color:#c4474b}
+.ghost{font-size:13px;color:var(--muted);padding:6px 4px}
+.hint{color:var(--muted);font-size:13px;margin:10px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border-radius:18px;padding:6px 14px;border:1px solid var(--line);background:var(--surface);font-size:14px;font-weight:500}
+.chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:700}
+.kchip{display:flex;align-items:center;gap:6px;border-radius:18px;padding:6px 12px 6px 8px;border:1px solid var(--line);background:var(--surface);font-size:14px}
+.kchip i{width:26px;height:26px;border-radius:50%;background:var(--c);display:grid;place-items:center;color:var(--fg);flex:none}
+.kchip.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c);font-weight:700}
+
+/* routines */
+.rt{margin-top:14px}
+.rt-h{display:flex;align-items:center;gap:8px;margin-bottom:10px}
+.rt-name{flex:1;min-width:0;font-size:17px;font-weight:700;background:transparent;border:0;border-bottom:1px dashed var(--line);padding:4px 0}
+.days{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.days .chip{padding:4px 11px;font-size:13px}
+.ritem{display:flex;align-items:center;gap:10px;width:100%;padding:10px 0;border-top:1px solid var(--line)}
+.ritem .tm{width:48px;flex:none;font-family:var(--mono);font-weight:500;font-size:14px}
+.ritem i{width:26px;height:26px;border-radius:50%;background:var(--c);display:grid;place-items:center;color:var(--fg);flex:none}
+.addrow{margin-top:6px;color:var(--accent-ink);font-weight:700;font-size:14px;padding:8px 0}
+
+/* life log */
+.lg{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:flex-start}
+.lg .tm{width:48px;flex:none;font-family:var(--mono);font-weight:500;font-size:15px}
+.lg .body{flex:1;min-width:0;word-break:break-word}
+.lform{display:flex;flex-direction:column;gap:10px}
+.lform textarea{width:100%;min-height:64px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);font-size:16px}
+
+/* bar */
+.bar{position:fixed;left:0;right:0;bottom:0;z-index:20;padding:8px max(16px,env(safe-area-inset-right,0px)) calc(8px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));pointer-events:none}
+.bar-in{max-width:560px;margin:0 auto;display:flex;gap:10px;align-items:center;pointer-events:auto}
+.tabs{flex:1;min-width:0;display:flex;background:color-mix(in srgb,var(--surface) 92%,transparent);border:1px solid var(--line);border-radius:30px;padding:5px;box-shadow:0 4px 18px rgba(30,50,90,.14)}
+.tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 2px;border-radius:24px;font-size:10.5px;font-weight:700;color:var(--fg);text-align:center;white-space:nowrap}
+.tab.on{background:color-mix(in srgb,var(--accent) 22%,var(--surface));color:var(--accent-ink)}
+.fab{width:60px;height:60px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;flex:none;box-shadow:0 6px 18px rgba(30,50,70,.35)}
+
+/* sheet */
+.sheet-bg{position:fixed;inset:0;background:rgba(10,8,20,.45);z-index:40;display:flex;align-items:flex-end;justify-content:center}
+.sheet{width:100%;max-width:560px;max-height:92%;overflow:auto;background:var(--surface);border-radius:24px 24px 0 0;padding:18px max(18px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:12px}
+.sheet h2{margin:0;font-size:18px}
+.sheet label{font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:4px}
+.sheet input[type=text],.sheet input[type=date],.sheet input[type=time],.sheet select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--bg);font-size:16px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.two>div{min-width:0}
+.chkl{display:flex;align-items:center;gap:8px;font-size:14px!important;color:var(--fg)!important;font-weight:500!important;margin:0!important}
+.chkl input{width:20px;height:20px;accent-color:var(--accent-ink)}
+.acts{display:flex;gap:10px;flex-wrap:wrap}
+.acts .btn{flex:1}
+.err{color:#c4474b;font-size:13px;min-height:1em;margin:0}
+.nav button.err{position:relative}
+.nav button.err::after{content:"";position:absolute;top:5px;right:5px;width:9px;height:9px;border-radius:50%;background:var(--nowc)}
+.login{position:fixed;inset:0;z-index:60;background:var(--bg);display:flex;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(16px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));overflow:auto}
+.login-card{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px;padding:20px}
+.login-card h2{margin:0;font-size:22px;font-weight:900}
+.login-card label{font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:4px}
+.login-card input{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--bg);font-size:16px}
+.xj{width:100%;min-height:110px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);font-family:var(--mono);font-size:12px}
+.sec{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
+.sec p{margin:0}
+@media (prefers-reduced-motion:reduce){.fill{transition:none}}
+</style>
+
+</head>
+<body>
+<div class="top"><div class="wrap" id="head"></div></div>
+<main class="wrap" id="main"></main>
+<nav class="bar" aria-label="メニュー"><div class="bar-in"><div class="tabs" id="tabs"></div><button class="fab" id="fab" data-act="fab" aria-label="追加"><svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div></nav>
+<div class="sheet-bg" id="sheetbg" hidden><form class="sheet" id="sheet" autocomplete="off"></form></div>
+<div class="login" id="login" hidden><form class="card login-card" id="loginForm">
+<h2>ジカンライン</h2>
+<p class="hint" style="margin:0">同期用のアカウントでログインします。初めて使うときだけ「新しくアカウントを作る」を押してください。</p>
+<div><label for="lg-mail">メールアドレス</label><input type="email" id="lg-mail" autocomplete="username" inputmode="email" autocapitalize="off"></div>
+<div><label for="lg-pass">パスワード(6文字以上)</label><input type="password" id="lg-pass" autocomplete="current-password"></div>
+<p class="err" id="lg-err" role="alert"></p>
+<button type="submit" class="btn">ログイン</button>
+<button type="button" class="btn sub" data-act="signup">新しくアカウントを作る</button>
+<button type="button" class="ghost" data-act="skiplogin">いまはログインしない(この端末だけで使う)</button>
+</form></div>
+
+<script src="firebase-config.js"></script>
+<script>
+(function(){
+'use strict';
+var KEY='jikanline-v1';
+var DOW=['日','月','火','水','木','金','土'];
+var PPH=100;
+var KINDS={
+  wake:{n:'朝',svg:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>'},
+  work:{n:'作業',svg:'<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>'},
+  life:{n:'生活',svg:'<path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19l8-8"/>'},
+  night:{n:'夜',svg:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'}
+};
+var KORDER=['wake','work','life','night'];
+var CATS=['食事','睡眠','気分','運動','メモ'];
+var TABS=[
+  {v:'later',n:'あとで',svg:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>'},
+  {v:'timeline',n:'タイムライン',svg:'<circle cx="6" cy="7" r="2"/><circle cx="6" cy="17" r="2"/><path d="M11 7h9M11 17h9"/>'},
+  {v:'log',n:'ライフログ',svg:'<path d="M5 4h11l3 3v13H5z"/><path d="M9 11h6M9 15h6"/>'},
+  {v:'routine',n:'ルーティン',svg:'<path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M20 4v5h-5M4 20v-5h5"/>'}
+];
+
+function $(id){return document.getElementById(id)}
+function pad(n){return n<10?'0'+n:''+n}
+function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function pd(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2])}
+function addDays(s,n){var d=pd(s);d.setDate(d.getDate()+n);return ymd(d)}
+function today(){return ymd(new Date())}
+function tm(s){var p=s.split(':');return (+p[0])*60+(+p[1])}
+function fm(m){m=Math.round(m);return (Math.floor(m/60)%24)+':'+pad(m%60)}
+function fmIn(m){return pad(Math.floor(m/60)%24)+':'+pad(m%60)}
+function dt(m){m=Math.round(m);var h=Math.floor(m/60),r=m%60;return h?(r?h+'時間'+r+'分':h+'時間'):r+'分'}
+function uid(){return Math.random().toString(36).slice(2,9)}
+function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function icon(k,sz){return '<svg viewBox="0 0 24 24" width="'+sz+'" height="'+sz+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+KINDS[k].svg+'</svg>'}
+var CHECK='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+/* ---------- data ---------- */
+function seed(){
+  var t=today();
+  return {
+    routines:[
+      {id:'r1',name:'毎日の朝と夜(例)',days:[0,1,2,3,4,5,6],items:[
+        {id:'i1',title:'元気に起きる',start:'06:30',dur:15,kind:'wake'},
+        {id:'i2',title:'一日の終わり',start:'23:30',dur:30,kind:'night'}]},
+      {id:'r2',name:'平日の午前(例)',days:[1,2,3,4,5],items:[
+        {id:'i3',title:'朝のしたく',start:'06:50',dur:40,kind:'life'},
+        {id:'i4',title:'午前の作業',start:'09:00',dur:120,kind:'work'}]}
+    ],
+    tasks:[
+      {id:'t1',title:'昼の作業(例)',date:t,start:'13:00',dur:60,kind:'work'},
+      {id:'t2',title:'買い物リスト(例)',date:null,start:null,dur:20,kind:'life'},
+      {id:'t3',title:'部屋の片づけ(例)',date:null,start:null,dur:30,kind:'life'}
+    ],
+    done:{},
+    logs:[]
+  };
+}
+function load(){
+  try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);if(o&&o.tasks&&o.routines){o.done=o.done||{};o.logs=o.logs||[];return o}}}catch(e){}
+  return seed();
+}
+
+var S=load();
+var view='timeline', sel=today(), logCat='メモ', confirmId=null, Sh=null, curLo=300, curHi=1440, drag=null;
+
+function itemsFor(date){
+  var w=pd(date).getDay(), out=[];
+  S.routines.forEach(function(r){
+    if(r.days.indexOf(w)>-1) r.items.forEach(function(it){
+      out.push({id:it.id,title:it.title,start:tm(it.start),dur:it.dur,kind:it.kind,rid:r.id});
+    });
+  });
+  S.tasks.forEach(function(t){
+    if(t.date===date&&t.start) out.push({id:t.id,title:t.title,start:tm(t.start),dur:t.dur,kind:t.kind,tid:t.id});
+  });
+  out.sort(function(a,b){return a.start-b.start});
+  return out;
+}
+
+/* ---------- cloud sync (Firebase) ---------- */
+var CFG=window.JIKANLINE_FIREBASE||null;
+var COLS=['tasks','routines','logs','done'];
+var cloud={status:(CFG&&CFG.apiKey)?'loading':'off',uid:null,email:null,fb:null,db:null,authObj:null,ready:false,linked:false,hyd:{},first:{},last:{tasks:{},routines:{},logs:{},done:{}},unsubs:[],err:'',skip:false};
+var pendingRender=false;
+function cj(o){return JSON.stringify(o,function(k,v){if(v&&typeof v==='object'&&!Array.isArray(v)){var r={};Object.keys(v).sort().forEach(function(x){r[x]=v[x]});return r}return v})}
+function persistLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function save(){persistLocal();pushDiff()}
+function softRender(){
+  var ae=document.activeElement, typing=ae&&(ae.tagName==='TEXTAREA'||ae.tagName==='INPUT'||ae.tagName==='SELECT');
+  if(drag||!$('sheetbg').hidden||typing){pendingRender=true;return}
+  pendingRender=false;render();
+}
+function localMaps(){
+  var m={tasks:{},routines:{},logs:{},done:{}};
+  S.tasks.forEach(function(o){m.tasks[o.id]={s:cj(o),o:o}});
+  S.routines.forEach(function(o){m.routines[o.id]={s:cj(o),o:o}});
+  S.logs.forEach(function(o){m.logs[o.id]={s:cj(o),o:o}});
+  Object.keys(S.done).forEach(function(k){if(S.done[k])m.done[k]={s:'1',o:{on:true}}});
+  return m;
+}
+function pushDiff(){
+  if(!cloud.ready||!cloud.uid||!cloud.db) return;
+  var cur=localMaps(), ops=[], fs=cloud.fb.fs;
+  COLS.forEach(function(col){
+    var last=cloud.last[col], c=cur[col];
+    Object.keys(c).forEach(function(id){if(last[id]!==c[id].s){ops.push({col:col,id:id,data:c[id].o});last[id]=c[id].s}});
+    Object.keys(last).forEach(function(id){if(!c[id]){ops.push({col:col,id:id});delete last[id]}});
+  });
+  for(var i=0;i<ops.length;i+=400){
+    var b=fs.writeBatch(cloud.db);
+    ops.slice(i,i+400).forEach(function(op){
+      var ref=fs.doc(cloud.db,'users',cloud.uid,op.col,op.id);
+      if(op.data) b.set(ref,JSON.parse(JSON.stringify(op.data))); else b.delete(ref);
+    });
+    b.commit().catch(function(err){cloud.status='error';cloud.err=(err&&err.code)||'error';renderHead()});
+  }
+}
+function byTs(a,b){return (a.ts||0)-(b.ts||0)||(a.id<b.id?-1:1)}
+function adopt(col,docs){
+  var ids=Object.keys(docs), m={};
+  ids.forEach(function(i){m[i]=col==='done'?'1':cj(docs[i])});
+  var old=cloud.last[col], same=Object.keys(old).length===ids.length&&ids.every(function(i){return old[i]===m[i]});
+  if(same) return false;
+  function arr(){return ids.map(function(i){return docs[i]})}
+  if(col==='tasks') S.tasks=arr().sort(byTs);
+  else if(col==='routines') S.routines=arr().sort(byTs);
+  else if(col==='logs') S.logs=arr().sort(function(a,b){return a.ts-b.ts});
+  else{S.done={};ids.forEach(function(i){S.done[i]=true})}
+  cloud.last[col]=m;
+  return true;
+}
+function onSnap(col,snap){
+  var docs={};snap.docs.forEach(function(d){docs[d.id]=d.data()});
+  if(cloud.linked){
+    var ch=adopt(col,docs);cloud.hyd[col]=true;
+    var was=cloud.ready;
+    if(!cloud.ready&&COLS.every(function(c){return cloud.hyd[c]})){cloud.ready=true;cloud.status='ok'}
+    if(ch) persistLocal();
+    if(cloud.ready&&!was) pushDiff();
+    if(ch||(cloud.ready&&!was)) softRender();
+    return;
+  }
+  if(snap.metadata.fromCache) return;
+  cloud.first[col]=docs;
+  if(!COLS.every(function(c){return cloud.first[c]})) return;
+  var any=COLS.some(function(c){return Object.keys(cloud.first[c]).length>0});
+  if(any) COLS.forEach(function(c){adopt(c,cloud.first[c])});
+  COLS.forEach(function(c){cloud.hyd[c]=true});
+  cloud.linked=true;cloud.ready=true;cloud.status='ok';
+  try{localStorage.setItem(KEY+'-link',cloud.uid)}catch(e){}
+  persistLocal();
+  if(!any) pushDiff();
+  softRender();
+}
+function stopWatch(){cloud.unsubs.forEach(function(u){try{u()}catch(e){}});cloud.unsubs=[]}
+function startWatch(){
+  var fs=cloud.fb.fs;
+  COLS.forEach(function(col){
+    var ref=fs.collection(cloud.db,'users',cloud.uid,col);
+    cloud.unsubs.push(fs.onSnapshot(ref,{includeMetadataChanges:true},function(snap){onSnap(col,snap)},function(err){cloud.status='error';cloud.err=(err&&err.code)||'error';renderHead()}));
+  });
+}
+function onUser(u){
+  stopWatch();
+  cloud.ready=false;cloud.hyd={};cloud.first={};cloud.last={tasks:{},routines:{},logs:{},done:{}};
+  if(!u){cloud.uid=null;cloud.email=null;cloud.status='signedout';cloud.linked=false;if(!cloud.skip)$('login').hidden=false;renderHead();return}
+  cloud.uid=u.uid;cloud.email=u.email;cloud.status='syncing';cloud.err='';
+  $('login').hidden=true;$('lg-pass').value='';
+  var lk='';try{lk=localStorage.getItem(KEY+'-link')||''}catch(e){}
+  cloud.linked=(lk===u.uid);
+  startWatch();renderHead();
+}
+function initCloud(){
+  if(!(CFG&&CFG.apiKey)) return;
+  var B='https://www.gstatic.com/firebasejs/10.14.1/';
+  Promise.all([import(B+'firebase-app.js'),import(B+'firebase-auth.js'),import(B+'firebase-firestore.js')]).then(function(m){
+    var app=m[0].initializeApp(CFG);
+    cloud.fb={auth:m[1],fs:m[2]};
+    cloud.authObj=m[1].getAuth(app);
+    cloud.db=m[2].initializeFirestore(app,{localCache:m[2].persistentLocalCache({tabManager:m[2].persistentMultipleTabManager()})});
+    m[1].onAuthStateChanged(cloud.authObj,onUser);
+  }).catch(function(){cloud.status='error';cloud.err='load-failed';renderHead()});
+}
+function authMsg(e){
+  var c=(e&&e.code)||'';
+  var m={'auth/invalid-credential':'メールアドレスかパスワードが違います。','auth/wrong-password':'メールアドレスかパスワードが違います。','auth/user-not-found':'メールアドレスかパスワードが違います。','auth/invalid-email':'メールアドレスの形式が正しくありません。','auth/email-already-in-use':'このメールアドレスは登録済みです。「ログイン」を押してください。','auth/weak-password':'パスワードは6文字以上にしてください。','auth/network-request-failed':'通信できません。接続を確認してください。','auth/too-many-requests':'試行が多すぎます。しばらく待ってからやり直してください。','auth/operation-not-allowed':'Firebaseでメール/パスワードのログインが有効になっていません。'};
+  return m[c]||('ログインできませんでした('+c+')');
+}
+function doAuth(create){
+  if(!cloud.fb){$('lg-err').textContent='まだ接続できていません。少し待ってからやり直してください。';return}
+  var mail=$('lg-mail').value.trim(), pw=$('lg-pass').value;
+  if(!mail||!pw){$('lg-err').textContent='メールアドレスとパスワードを入力してください。';return}
+  $('lg-err').textContent='処理中…';
+  var a=cloud.fb.auth;
+  var pr=create?a.createUserWithEmailAndPassword(cloud.authObj,mail,pw):a.signInWithEmailAndPassword(cloud.authObj,mail,pw);
+  pr.then(function(){$('lg-err').textContent=''}).catch(function(err){$('lg-err').textContent=authMsg(err)});
+}
+function exportData(){return {app:'jikanline',v:1,tasks:S.tasks,routines:S.routines,logs:S.logs,done:Object.keys(S.done).filter(function(k){return S.done[k]})}}
+function mergeById(arr,inc){
+  if(!Array.isArray(inc)) return;
+  inc.forEach(function(o){
+    if(!o||typeof o.id!=='string') return;
+    var i=arr.findIndex(function(x){return x.id===o.id});
+    if(i>-1) arr[i]=o; else arr.push(o);
+  });
+}
+function importData(txt){
+  var msg=$('x-msg'), o;
+  try{o=JSON.parse(txt)}catch(e){msg.textContent='読み込めませんでした。書き出したデータをそのまま貼り付けてください。';return}
+  if(!o||typeof o!=='object'||!(o.tasks||o.routines||o.logs||o.done)){msg.textContent='ジカンラインのデータではないようです。';return}
+  mergeById(S.tasks,o.tasks);mergeById(S.routines,o.routines);mergeById(S.logs,o.logs);
+  if(Array.isArray(o.done)) o.done.forEach(function(k){if(typeof k==='string')S.done[k]=true});
+  save();render();
+  msg.textContent='読み込みました。';
+}
+function openSettings(){
+  Sh={mode:'settings'};
+  var st;
+  if(!(CFG&&CFG.apiKey)) st='同期は設定されていません。データはこの端末のブラウザ内だけに保存されています。';
+  else if(cloud.status==='error'&&cloud.err==='permission-denied') st='同期の権限エラーです。Firestoreのルールを確認してください。';
+  else if(cloud.status==='error') st='同期でエラーが出ています('+esc(cloud.err||'')+')。';
+  else if(!cloud.uid) st=cloud.fb?'ログインしていません。データはこの端末だけに保存されています。':'接続しています…';
+  else st=(cloud.ready?'同期中':'同期の準備中')+':'+esc(cloud.email||'')+(navigator.onLine===false?'(オフライン中です。つながると自動で反映されます)':'');
+  var h='<h2>設定</h2><div class="sec"><label>同期</label><p>'+st+'</p>';
+  if(CFG&&CFG.apiKey&&cloud.uid) h+='<div class="acts"><button type="button" class="btn sub" data-act="logout">ログアウト</button></div>';
+  if(CFG&&CFG.apiKey&&!cloud.uid&&cloud.fb) h+='<div class="acts"><button type="button" class="btn sub" data-act="login-open">ログインする</button></div>';
+  h+='</div><div class="sec"><label for="x-json">データの書き出し・読み込み</label>'
+    +'<p class="hint" style="margin:0">別の場所の「ジカンライン」へ引っ越すときや、バックアップに使います。読み込みは追加で、同じ予定は上書きされます。</p>'
+    +'<textarea class="xj" id="x-json" spellcheck="false" placeholder="書き出したデータがここに入ります。読み込むときは、ここに貼り付けます。"></textarea>'
+    +'<div class="acts"><button type="button" class="btn sub" data-act="exp">書き出す</button><button type="button" class="btn sub" data-act="copy">コピー</button><button type="button" class="btn sub" data-act="imp">読み込む</button></div>'
+    +'<p class="err" id="x-msg" role="status" style="color:var(--accent-ink)"></p></div>'
+    +'<div class="acts"><button type="button" class="btn" data-act="close">閉じる</button></div>';
+  $('sheet').innerHTML=h;
+  $('sheetbg').hidden=false;
+}
+function registerSW(){try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}}
+
+/* ---------- render ---------- */
+function gearBtn(){
+  return '<button data-act="settings"'+(cloud.status==='error'?' class="err"':'')+' aria-label="設定"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></button>';
+}
+function renderHead(){
+  var h='';
+  if(view==='timeline'||view==='log'){
+    var d=pd(sel), sun=addDays(sel,-d.getDay()), td=today();
+    h+='<div class="ttl"><h1><span class="yr">'+d.getFullYear()+'</span>年'+(d.getMonth()+1)+'月'+d.getDate()+'日</h1><div class="nav">';
+    if(sel!==td) h+='<button class="todaybtn" data-act="today">今日</button>';
+    h+='<button data-act="nav" data-n="-1" aria-label="前の日">‹</button><button data-act="nav" data-n="1" aria-label="次の日">›</button>'+gearBtn()+'</div></div><div class="week">';
+    for(var i=0;i<7;i++){
+      var ds=addDays(sun,i), dd=pd(ds);
+      h+='<button class="wd'+(ds===sel?' on':'')+(ds===td?' td':'')+'" data-act="day" data-d="'+ds+'"><span>'+DOW[i]+'</span><b>'+dd.getDate()+'</b></button>';
+    }
+    h+='</div>';
+  }else{
+    h+='<div class="ttl"><h1>'+(view==='later'?'あとで':'ルーティン')+'</h1><div class="nav">'+gearBtn()+'</div></div>';
+  }
+  $('head').innerHTML=h;
+}
+function renderBar(){
+  $('tabs').innerHTML=TABS.map(function(t){
+    return '<button class="tab'+(view===t.v?' on':'')+'" data-act="tab" data-v="'+t.v+'"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+t.svg+'</svg>'+t.n+'</button>';
+  }).join('');
+}
+function renderTimeline(){
+  var el=$('tl'); if(!el) return;
+  var date=sel, td=today(), items=itemsFor(date);
+  var lo=300, hi=1440;
+  items.forEach(function(i){lo=Math.min(lo,Math.floor(i.start/60)*60);hi=Math.max(hi,Math.ceil((i.start+i.dur)/60)*60)});
+  hi=Math.min(hi,1800);
+  curLo=lo;curHi=hi;
+  var n=new Date(), nowM=n.getHours()*60+n.getMinutes()+n.getSeconds()/60, isToday=date===td;
+  function y(m){return (m-lo)*PPH/60}
+  var H=y(hi)+24, h='';
+  for(var m=lo;m<=hi;m+=60){
+    if(isToday&&Math.abs(y(m)-y(nowM))<16) continue;
+    h+='<div class="hr" style="top:'+y(m)+'px">'+fm(m)+'</div><div class="hl" style="top:'+y(m)+'px"></div>';
+  }
+  h+='<div class="axis" style="top:0;height:'+H+'px"></div>';
+  if(date<td) h+='<div class="axis-on" style="height:'+H+'px"></div>';
+  else if(isToday) h+='<div class="axis-on" style="height:'+Math.max(0,Math.min(H,y(nowM)))+'px"></div>';
+  items.forEach(function(i){
+    var key=date+'|'+i.id, done=!!S.done[key], end=i.start+i.dur;
+    var hg=Math.max(40,i.dur*PPH/60);
+    var st=date<td?'past':date>td?'future':(nowM<i.start?'future':nowM>=end?'past':'now');
+    var frac=st==='future'?1:st==='now'?(end-nowM)/i.dur:0;
+    var sub;
+    if(st==='now'&&!done) sub='<span class="rem">残り'+dt(Math.ceil(end-nowM))+'</span> · '+fm(i.start)+'–'+fm(end);
+    else sub=fm(i.start)+'–'+fm(end)+' · '+dt(i.dur);
+    var ed=i.rid?('data-act="edit-r" data-rid="'+i.rid+'" data-id="'+i.id+'"'):('data-act="edit-t" data-id="'+i.id+'"');
+    h+='<div class="it k-'+i.kind+(done?' done':'')+'" style="top:'+y(i.start)+'px" data-id="'+i.id+'" data-start="'+i.start+'" data-rid="'+(i.rid||'')+'">'
+      +'<div class="cap" style="height:'+hg+'px"><i class="fill" style="height:'+(frac*100).toFixed(1)+'%"></i><span class="ic">'+icon(i.kind,22)+'</span></div>'
+      +'<button class="txt" '+ed+'><span class="t">'+(i.rid?'<span class="rep" title="ルーティン">↻</span>':'')+esc(i.title)+'</span><span class="s">'+sub+'</span></button>'
+      +'<button class="chk" data-act="done" data-key="'+key+'" aria-label="完了にする">'+CHECK+'</button></div>';
+  });
+  if(!items.length) h+='<p class="empty">この日の予定はありません。右下の＋で追加できます。</p>';
+  if(isToday&&nowM>=lo-30&&nowM<=hi+30){
+    h+='<div class="now" style="top:'+y(nowM)+'px"><b class="nl">'+fm(Math.floor(nowM))+'</b><i class="nd"></i></div>';
+  }
+  el.style.height=H+'px';
+  el.innerHTML=h;
+}
+function renderMain(){
+  var m=$('main'), h='';
+  if(view==='timeline'){ m.innerHTML='<div class="tl" id="tl"></div>'; renderTimeline(); return; }
+  if(view==='later'){
+    var L=S.tasks.filter(function(t){return !t.start});
+    h+='<ul class="list">';
+    L.forEach(function(t){
+      h+='<li class="card row k-'+t.kind+'"><button class="circ'+(t.done?' on':'')+'" data-act="ldone" data-id="'+t.id+'" aria-label="完了にする">'+CHECK+'</button>'
+        +'<button class="grow" data-act="edit-t" data-id="'+t.id+'"><span class="t" style="'+(t.done?'color:var(--muted);text-decoration:line-through':'')+'">'+esc(t.title)+'</span><span class="s" style="display:block">'+dt(t.dur)+'</span></button>'
+        +'<button class="btn sub" style="padding:6px 12px;font-size:13px" data-act="sched" data-id="'+t.id+'">時間を決める</button></li>';
+    });
+    h+='</ul>';
+    if(!L.length) h+='<p class="hint">「あとで」は空です。時間を決めていないタスクをここに置けます。</p>';
+    if(L.some(function(t){return t.done})) h+='<p style="margin-top:14px"><button class="btn sub" data-act="lclear">完了したものを片づける</button></p>';
+    h+='<p class="hint">最初に入っている「(例)」は動作確認用のサンプルです。自由に消せます。</p>';
+  }
+  if(view==='routine'){
+    S.routines.forEach(function(r){
+      var items=r.items.slice().sort(function(a,b){return tm(a.start)-tm(b.start)});
+      h+='<section class="card rt"><div class="rt-h"><input class="rt-name" data-rid="'+r.id+'" id="rn-'+r.id+'" value="'+esc(r.name)+'" aria-label="ルーティン名">'
+        +'<button class="ghost" data-act="rdel" data-rid="'+r.id+'">'+(confirmId===r.id?'もう一度押して削除':'削除')+'</button></div>'
+        +'<div class="days"><button class="chip'+(r.days.length===7?' on':'')+'" data-act="rday" data-rid="'+r.id+'" data-d="all">毎日</button>';
+      for(var i=0;i<7;i++) h+='<button class="chip'+(r.days.indexOf(i)>-1?' on':'')+'" data-act="rday" data-rid="'+r.id+'" data-d="'+i+'">'+DOW[i]+'</button>';
+      h+='</div>';
+      items.forEach(function(it){
+        h+='<button class="ritem k-'+it.kind+'" data-act="edit-r" data-rid="'+r.id+'" data-id="'+it.id+'"><span class="tm">'+fm(tm(it.start))+'</span><i>'+icon(it.kind,16)+'</i><span class="grow" style="flex:1;min-width:0"><b>'+esc(it.title)+'</b> <span class="s" style="font-size:12px;color:var(--muted)">'+dt(it.dur)+'</span></span></button>';
+      });
+      h+='<button class="addrow" data-act="ritem-add" data-rid="'+r.id+'">＋ 項目を追加</button></section>';
+    });
+    if(!S.routines.length) h+='<p class="hint">ルーティンはまだありません。</p>';
+    h+='<p class="hint">曜日を選ぶと、その曜日のタイムラインに毎回自動で表示されます。入力は一度だけです。</p>';
+  }
+  if(view==='log'){
+    var isT=sel===today();
+    if(isT){
+      h+='<section class="card lform" style="margin-top:10px"><div class="chips">'
+        +CATS.map(function(c){return '<button class="chip'+(c===logCat?' on':'')+'" data-act="lcat" data-c="'+c+'">'+c+'</button>'}).join('')
+        +'</div><label for="l-text" style="display:none">内容</label><textarea id="l-text" placeholder="いまの様子を一言(時刻は記録した瞬間に入ります)"></textarea>'
+        +'<button class="btn" data-act="ladd">記録する</button></section>';
+    }
+    var ent=S.logs.filter(function(e){return ymd(new Date(e.ts))===sel}).sort(function(a,b){return a.ts-b.ts});
+    h+='<div style="margin-top:14px">';
+    ent.forEach(function(e){
+      var d=new Date(e.ts);
+      h+='<div class="lg"><span class="tm">'+d.getHours()+':'+pad(d.getMinutes())+'</span><div class="body"><span class="pill">'+esc(e.cat)+'</span> '+esc(e.text)+'</div>'
+        +'<button class="ghost" data-act="ldel" data-id="'+e.id+'">'+(confirmId===e.id?'削除する':'削除')+'</button></div>';
+    });
+    h+='</div>';
+    if(!ent.length) h+='<p class="hint">'+(isT?'まだ記録がありません。':'この日の記録はありません。')+'</p>';
+    if(ent.length) h+='<p style="margin-top:14px"><button class="btn sub" data-act="receipt">レシート画像にする</button></p>';
+  }
+  m.innerHTML=h;
+}
+function render(){renderHead();renderMain();renderBar()}
+function scrollNow(){
+  var nd=document.querySelector('.now');
+  if(nd){var r=nd.getBoundingClientRect();window.scrollTo({top:Math.max(0,window.scrollY+r.top-window.innerHeight*0.4)})}
+  else window.scrollTo({top:0});
+}
+
+/* ---------- sheet ---------- */
+function nextSlot(){
+  if(sel!==today()) return '09:00';
+  var n=new Date(), m=Math.ceil((n.getHours()*60+n.getMinutes()+1)/30)*30;
+  return fmIn(m);
+}
+function openSheet(cfg){
+  Sh=cfg;
+  var durs=[5,10,15,20,30,45,60,90,120,180];
+  if(durs.indexOf(cfg.dur)<0){durs.push(cfg.dur);durs.sort(function(a,b){return a-b})}
+  var isT=cfg.mode==='task';
+  var h='<h2>'+(cfg.id?'予定を編集':(isT?'予定を追加':'ルーティンに項目を追加'))+'</h2>'
+    +'<div><label for="f-title">タイトル</label><input type="text" id="f-title" value="'+esc(cfg.title)+'" maxlength="60"></div>';
+  if(isT) h+='<label class="chkl" for="f-later"><input type="checkbox" id="f-later"'+(cfg.later?' checked':'')+'>「あとで」に入れる(時間は決めない)</label>';
+  h+='<div class="two" id="tf"'+(isT&&cfg.later?' hidden':'')+'>';
+  if(isT) h+='<div><label for="f-date">日付</label><input type="date" id="f-date" value="'+cfg.date+'"></div>';
+  h+='<div'+(isT?'':' style="grid-column:1/-1"')+'><label for="f-start">開始時刻</label><input type="time" id="f-start" value="'+cfg.start+'"></div></div>';
+  h+='<div><label for="f-dur">かかる時間</label><select id="f-dur">'+durs.map(function(d){return '<option value="'+d+'"'+(d===cfg.dur?' selected':'')+'>'+dt(d)+'</option>'}).join('')+'</select></div>';
+  h+='<div><label>種類(色)</label><div class="chips" id="kinds">'+KORDER.map(function(k){return '<button type="button" class="kchip k-'+k+(k===cfg.kind?' on':'')+'" data-act="kind" data-k="'+k+'"><i>'+icon(k,15)+'</i>'+KINDS[k].n+'</button>'}).join('')+'</div></div>';
+  h+='<p class="err" id="f-err" role="alert"></p><div class="acts"><button type="submit" class="btn">保存</button><button type="button" class="btn sub" data-act="close">閉じる</button>'
+    +(cfg.id?'<button type="button" class="btn sub danger" id="f-del" data-act="sdel">削除</button>':'')+'</div>';
+  $('sheet').innerHTML=h;
+  $('sheetbg').hidden=false;
+  setTimeout(function(){var f=$('f-title');if(f&&!cfg.id)f.focus()},50);
+}
+function closeSheet(){$('sheetbg').hidden=true;Sh=null;confirmId=null;if(pendingRender){pendingRender=false;render()}}
+function newTask(later){
+  openSheet({mode:'task',id:null,title:'',later:!!later,date:sel,start:nextSlot(),dur:30,kind:'work'});
+}
+function saveSheet(){
+  var title=$('f-title').value.trim();
+  if(!title){$('f-err').textContent='タイトルを入力してください。';$('f-title').focus();return}
+  var dur=+$('f-dur').value||30, kind=Sh.kind;
+  if(Sh.mode==='task'){
+    var later=$('f-later').checked, date=$('f-date').value||sel, st=$('f-start').value||nextSlot();
+    var obj={id:Sh.id||uid(),title:title,date:later?null:date,start:later?null:st,dur:dur,kind:kind,ts:Date.now()};
+    var idx=S.tasks.findIndex(function(t){return t.id===obj.id});
+    if(idx>-1){obj.done=S.tasks[idx].done;if(S.tasks[idx].ts)obj.ts=S.tasks[idx].ts;S.tasks[idx]=obj}else S.tasks.push(obj);
+    if(!later&&date!==sel) sel=date;
+  }else{
+    var r=S.routines.find(function(x){return x.id===Sh.rid}); if(!r){closeSheet();return}
+    var it={id:Sh.id||uid(),title:title,start:$('f-start').value||'09:00',dur:dur,kind:kind};
+    var j=r.items.findIndex(function(x){return x.id===it.id});
+    if(j>-1)r.items[j]=it;else r.items.push(it);
+  }
+  save();closeSheet();render();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',function(e){
+  var t=e.target.closest('[data-act]'); if(!t) return;
+  var a=t.dataset.act, d=t.dataset;
+  if(a==='tab'){view=d.v;confirmId=null;render();if(view==='timeline')scrollNow();else window.scrollTo({top:0})}
+  else if(a==='day'){sel=d.d;render();if(view==='timeline')scrollNow()}
+  else if(a==='nav'){sel=addDays(sel,+d.n);render();if(view==='timeline')scrollNow()}
+  else if(a==='today'){sel=today();render();if(view==='timeline')scrollNow()}
+  else if(a==='fab'){
+    if(view==='routine'){S.routines.push({id:uid(),name:'新しいルーティン',days:[],items:[],ts:Date.now()});save();renderMain();var inp=document.querySelector('.rt:last-of-type .rt-name');if(inp){inp.focus();inp.select()}}
+    else if(view==='log'){var x=$('l-text');if(x)x.focus();else{sel=today();render();var y=$('l-text');if(y)y.focus()}}
+    else newTask(view==='later');
+  }
+  else if(a==='edit-t'){
+    var k=S.tasks.find(function(x){return x.id===d.id}); if(!k) return;
+    openSheet({mode:'task',id:k.id,title:k.title,later:!k.start,date:k.date||sel,start:k.start||nextSlot(),dur:k.dur,kind:k.kind});
+  }
+  else if(a==='sched'){
+    var k2=S.tasks.find(function(x){return x.id===d.id}); if(!k2) return;
+    openSheet({mode:'task',id:k2.id,title:k2.title,later:false,date:sel,start:nextSlot(),dur:k2.dur,kind:k2.kind});
+  }
+  else if(a==='edit-r'){
+    var r=S.routines.find(function(x){return x.id===d.rid}); if(!r) return;
+    var it=r.items.find(function(x){return x.id===d.id}); if(!it) return;
+    openSheet({mode:'ritem',rid:r.id,id:it.id,title:it.title,start:it.start,dur:it.dur,kind:it.kind});
+  }
+  else if(a==='ritem-add'){openSheet({mode:'ritem',rid:d.rid,id:null,title:'',start:'09:00',dur:30,kind:'life'})}
+  else if(a==='done'){if(S.done[d.key])delete S.done[d.key];else S.done[d.key]=true;save();renderTimeline()}
+  else if(a==='ldone'){var q=S.tasks.find(function(x){return x.id===d.id});if(q){q.done=!q.done;save();renderMain()}}
+  else if(a==='lclear'){S.tasks=S.tasks.filter(function(x){return !(x.done&&!x.start)});save();renderMain()}
+  else if(a==='kind'){Sh.kind=d.k;var cs=document.querySelectorAll('#kinds .kchip');for(var i=0;i<cs.length;i++)cs[i].classList.toggle('on',cs[i].dataset.k===d.k)}
+  else if(a==='close'){closeSheet()}
+  else if(a==='sdel'){
+    if(confirmId!=='sheet'){confirmId='sheet';t.textContent='もう一度押して削除';return}
+    confirmId=null;
+    if(Sh.mode==='task') S.tasks=S.tasks.filter(function(x){return x.id!==Sh.id});
+    else{var rr=S.routines.find(function(x){return x.id===Sh.rid});if(rr)rr.items=rr.items.filter(function(x){return x.id!==Sh.id})}
+    save();closeSheet();render();
+  }
+  else if(a==='rday'){
+    var r3=S.routines.find(function(x){return x.id===d.rid}); if(!r3) return;
+    if(d.d==='all') r3.days=r3.days.length===7?[]:[0,1,2,3,4,5,6];
+    else{var n=+d.d,p=r3.days.indexOf(n);if(p>-1)r3.days.splice(p,1);else r3.days.push(n)}
+    save();renderMain();
+  }
+  else if(a==='rdel'){
+    if(confirmId!==d.rid){confirmId=d.rid;renderMain();return}
+    S.routines=S.routines.filter(function(x){return x.id!==d.rid});confirmId=null;save();renderMain();
+  }
+  else if(a==='lcat'){logCat=d.c;var cc=document.querySelectorAll('.lform .chip');for(var j=0;j<cc.length;j++)cc[j].classList.toggle('on',cc[j].dataset.c===d.c)}
+  else if(a==='ladd'){
+    var tx=$('l-text'), v=tx?tx.value.trim():'';
+    S.logs.push({id:uid(),ts:Date.now(),cat:logCat,text:v});save();renderMain();
+  }
+  else if(a==='settings'){openSettings()}
+  else if(a==='exp'){var xa=$('x-json');xa.value=JSON.stringify(exportData());xa.focus();xa.select()}
+  else if(a==='copy'){
+    var xb=$('x-json');if(!xb.value)xb.value=JSON.stringify(exportData());
+    xb.focus();xb.select();
+    var okc=function(){$('x-msg').textContent='コピーしました。'},ngc=function(){$('x-msg').textContent='コピーできませんでした。選択した文字を長押ししてコピーしてください。'};
+    try{navigator.clipboard.writeText(xb.value).then(okc,ngc)}catch(x){ngc()}
+  }
+  else if(a==='imp'){importData($('x-json').value)}
+  else if(a==='logout'){if(cloud.fb)cloud.fb.auth.signOut(cloud.authObj);closeSheet()}
+  else if(a==='login-open'){closeSheet();cloud.skip=false;$('login').hidden=false}
+  else if(a==='signup'){doAuth(true)}
+  else if(a==='skiplogin'){cloud.skip=true;$('login').hidden=true}
+  else if(a==='receipt'){makeReceipt()}
+  else if(a==='ldel'){
+    if(confirmId!==d.id){confirmId=d.id;renderMain();return}
+    S.logs=S.logs.filter(function(x){return x.id!==d.id});confirmId=null;save();renderMain();
+  }
+});
+$('sheet').addEventListener('submit',function(e){e.preventDefault();if(Sh&&(Sh.mode==='task'||Sh.mode==='ritem'))saveSheet()});
+$('loginForm').addEventListener('submit',function(e){e.preventDefault();doAuth(false)});
+document.addEventListener('focusout',function(){if(pendingRender)setTimeout(softRender,60)});
+$('sheet').addEventListener('change',function(e){
+  if(e.target.id==='f-later'){$('tf').hidden=e.target.checked}
+});
+$('sheetbg').addEventListener('click',function(e){if(e.target===$('sheetbg'))closeSheet()});
+document.addEventListener('keydown',function(e){if(e.key==='Escape'&&Sh)closeSheet()});
+$('main').addEventListener('change',function(e){
+  if(e.target.classList&&e.target.classList.contains('rt-name')){
+    var r=S.routines.find(function(x){return x.id===e.target.dataset.rid});
+    if(r){r.name=e.target.value.trim()||'名称未設定';save()}
+  }
+});
+/* ---------- drag to move ---------- */
+$('main').addEventListener('pointerdown',function(e){
+  var cap=e.target.closest('.cap'); if(!cap) return;
+  var it=cap.parentNode; if(!it||!it.dataset.id) return;
+  drag={it:it,cap:cap,y0:e.clientY,start0:+it.dataset.start,start:+it.dataset.start,moved:false,id:it.dataset.id,rid:it.dataset.rid||'',pid:e.pointerId};
+  try{cap.setPointerCapture(e.pointerId)}catch(x){}
+});
+$('main').addEventListener('pointermove',function(e){
+  if(!drag||e.pointerId!==drag.pid) return;
+  var dy=e.clientY-drag.y0;
+  if(!drag.moved){
+    if(Math.abs(dy)<5) return;
+    drag.moved=true;drag.it.classList.add('drag');
+    var l=document.createElement('div');l.className='dlbl';drag.it.appendChild(l);drag.lbl=l;
+  }
+  var ns=drag.start0+Math.round(dy*60/PPH/5)*5;
+  ns=Math.max(curLo,Math.min(curHi-5,ns));
+  drag.start=ns;
+  drag.it.style.top=((ns-curLo)*PPH/60)+'px';
+  drag.lbl.textContent=fm(ns);
+});
+function endDrag(e,cancel){
+  if(!drag||e.pointerId!==drag.pid) return;
+  var d=drag; drag=null;
+  if(d.moved&&!cancel&&d.start!==d.start0){
+    var s=fmIn(d.start);
+    if(d.rid){
+      var r=S.routines.find(function(x){return x.id===d.rid});
+      var it=r&&r.items.find(function(x){return x.id===d.id});
+      if(it) it.start=s;
+    }else{
+      var t=S.tasks.find(function(x){return x.id===d.id});
+      if(t) t.start=s;
+    }
+    save();
+  }
+  if(d.moved) renderTimeline();
+  if(pendingRender){pendingRender=false;render()}
+}
+$('main').addEventListener('pointerup',function(e){endDrag(e,false)});
+$('main').addEventListener('pointercancel',function(e){endDrag(e,true)});
+
+/* ---------- receipt image ---------- */
+function wrapLines(ctx,text,maxW){
+  var out=[],line='';
+  for(var i=0;i<text.length;i++){
+    var ch=text.charAt(i);
+    if(ch==='\n'){out.push(line);line='';continue}
+    if(line&&ctx.measureText(line+ch).width>maxW){out.push(line);line=ch}else line+=ch;
+  }
+  out.push(line);return out;
+}
+function makeReceipt(){
+  var ent=S.logs.filter(function(e){return ymd(new Date(e.ts))===sel}).sort(function(a,b){return a.ts-b.ts});
+  if(!ent.length) return;
+  var all=ent.map(function(e){return e.cat+e.text}).join('')+'ライフログ記録件数おつかれさまでした日月火水木金土';
+  var p=Promise.resolve();
+  try{
+    if(document.fonts&&document.fonts.load) p=Promise.all([
+      document.fonts.load('700 16px "Zen Kaku Gothic New"',all),
+      document.fonts.load('400 16px "Zen Kaku Gothic New"',all),
+      document.fonts.load('500 16px "Zen Kaku Gothic New"',all),
+      document.fonts.load('500 16px "DM Mono"',all)]);
+  }catch(x){}
+  p.catch(function(){}).then(function(){drawReceipt(ent)});
+}
+function drawReceipt(ent){
+  var SC=2,W=440,M=26,IN=28,L=M+IN,R=W-M-IN,CX=W/2;
+  var JP='"Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",sans-serif', MONO='"DM Mono","Courier New",Courier,monospace';
+  var INK='#1c1f23', SOFT='#52575e';
+  var c=document.createElement('canvas'), ctx=c.getContext('2d');
+  var d=pd(sel), count=ent.length, cats={};
+  ent.forEach(function(e){cats[e.cat]=(cats[e.cat]||0)+1});
+  function rr(x,y,w,h,r){ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,h,r);else ctx.rect(x,y,w,h)}
+  function paper(H){
+    ctx.fillStyle='#d9dee3';ctx.fillRect(0,0,W,H);
+    ctx.save();ctx.shadowColor='rgba(40,30,70,.2)';ctx.shadowBlur=10;ctx.shadowOffsetY=2;
+    ctx.fillStyle='#fbfcfd';ctx.beginPath();
+    var x0=M,x1=W-M,top=M,bot=H-M,tw=12,th=6,x;
+    ctx.moveTo(x0,top+th);
+    for(x=x0;x<x1;x+=tw){ctx.lineTo(x+tw/2,top);ctx.lineTo(Math.min(x+tw,x1),top+th)}
+    ctx.lineTo(x1,bot-th);
+    for(x=x1;x>x0;x-=tw){ctx.lineTo(x-tw/2,bot);ctx.lineTo(Math.max(x-tw,x0),bot-th)}
+    ctx.closePath();ctx.fill();ctx.restore();
+  }
+  function pass(draw,H){
+    var y=M+40;
+    function T(s,x,yy,font,col,al){ctx.font=font;ctx.textAlign=al||'left';ctx.fillStyle=col||INK;if(draw)ctx.fillText(s,x,yy)}
+    function dash(){if(draw){ctx.save();ctx.strokeStyle='#7d8895';ctx.lineWidth=1.2;ctx.setLineDash([5,4]);ctx.beginPath();ctx.moveTo(L,y);ctx.lineTo(R,y);ctx.stroke();ctx.restore()}}
+    if(draw) paper(H);
+    T('L I F E   L O G',CX,y,'700 26px '+MONO,null,'center');y+=24;
+    T('ライフログ',CX,y,'500 13px '+JP,SOFT,'center');y+=28;
+    T(d.getFullYear()+'.'+pad(d.getMonth()+1)+'.'+pad(d.getDate())+' ('+DOW[d.getDay()]+')',CX,y,'700 16px '+MONO,null,'center');y+=18;
+    dash();y+=28;
+    ent.forEach(function(e){
+      var dd=new Date(e.ts), x0=L+62;
+      T(dd.getHours()+':'+pad(dd.getMinutes()),L,y+14,'700 17px '+MONO);
+      ctx.font='700 12px '+JP;
+      var tw=ctx.measureText(e.cat).width+14;
+      if(draw){ctx.fillStyle=INK;rr(x0,y,tw,20,4);ctx.fill()}
+      T(e.cat,x0+7,y+14.5,'700 12px '+JP,'#ffffff');
+      y+=28;
+      if(e.text){
+        ctx.font='400 15px '+JP;
+        wrapLines(ctx,e.text,R-x0).forEach(function(ln){T(ln,x0,y+13,'400 15px '+JP);y+=22});
+      }
+      y+=12;
+    });
+    y+=2;dash();y+=26;
+    T('記録件数',L,y,'500 14px '+JP);T(String(count),R,y,'700 16px '+MONO,null,'right');y+=22;
+    CATS.forEach(function(k){
+      if(cats[k]){T(k,L+10,y,'400 14px '+JP,SOFT);T(String(cats[k]),R,y,'400 15px '+MONO,SOFT,'right');y+=20}
+    });
+    y+=6;dash();y+=32;
+    T('TOTAL',L,y,'700 20px '+MONO);T(String(count),R,y,'700 22px '+MONO,null,'right');y+=26;
+    var seedN=0,key=sel+count;
+    for(var i=0;i<key.length;i++) seedN=(seedN*31+key.charCodeAt(i))>>>0;
+    var bx=CX-110,bw=0,r=seedN||7;
+    while(bw<220){
+      r=(r*1664525+1013904223)>>>0;
+      var w=1+((r>>>28)%3), gap=1+((r>>>24)%2);
+      if(bw+w>220) break;
+      if(draw){ctx.fillStyle=INK;ctx.fillRect(bx+bw,y,w,46)}
+      bw+=w+gap;
+    }
+    y+=46+18;
+    T(sel.replace(/-/g,'')+pad(count),CX,y,'400 12px '+MONO,SOFT,'center');y+=28;
+    T('おつかれさまでした',CX,y,'500 14px '+JP,SOFT,'center');y+=6;
+    return y;
+  }
+  c.width=W*SC;c.height=100*SC;
+  var H=pass(false)+M+14;
+  c.width=W*SC;c.height=Math.ceil(H*SC);
+  ctx.scale(SC,SC);ctx.textBaseline='alphabetic';
+  pass(true,H);
+  var url;
+  try{url=c.toDataURL('image/png')}catch(x){return}
+  Sh={mode:'receipt'};
+  $('sheet').innerHTML='<h2>レシート画像</h2><img src="'+url+'" alt="ライフログのレシート画像" style="width:100%;height:auto;border-radius:8px;display:block">'
+    +'<p class="hint" style="margin:0">画像を長押しすると、写真への保存などができます。</p>'
+    +'<div class="acts"><button type="button" class="btn sub" data-act="close">閉じる</button></div>';
+  $('sheetbg').hidden=false;
+}
+
+setInterval(function(){if(view==='timeline'&&$('sheetbg').hidden&&!drag)renderTimeline()},20000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&view==='timeline'){if(sel!==today()&&false)sel=today();renderTimeline()}});
+
+render();
+setTimeout(scrollNow,60);
+initCloud();
+registerSW();
+})();
+</script>
+
+</body>
+</html>
