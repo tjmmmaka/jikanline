@@ -25,6 +25,7 @@ img{max-width:100%}
 /* Layout: 縦の時間軸(1時間=100px)。左に時刻、軸上にカプセル、右に予定名。残り時間はカプセルの色帯が減って示す。 */
 :root{
   --bg:#eef1f3; --surface:#f0f3f4; --fg:#1c1f23; --muted:#5f6670; --line:#cdd3d9;
+  --lav:#a89bcf; --pink:#de98a8; --rose:#c77d8e;
   --accent:#3d5a75; --accent-ink:#2c4358; --coral:#e5b24a; --teal:#5fae9a; --slate:#7a7fb5; --sky:#4f8fc7; --nowc:#e8453c; --on-accent:#ffffff; --today-bg:#fbfcfd; --today-ink:#2c4358;
   --font:"DM Sans","Zen Kaku Gothic New","Hiragino Sans","Yu Gothic",system-ui,sans-serif;
   --mono:"DM Mono","Zen Kaku Gothic New",ui-monospace,monospace;
@@ -32,6 +33,7 @@ img{max-width:100%}
 @media (prefers-color-scheme: dark){
   :root:not([data-theme="light"]){
     --bg:#15181c; --surface:#1d2127; --fg:#e6eaee; --muted:#9aa2ad; --line:#323840;
+    --lav:#b8acdc; --pink:#eaa9b8; --rose:#d794a3;
     --accent:#8fb0d0; --accent-ink:#b4cde4; --coral:#e8bf62; --teal:#74c0ac; --slate:#9aa0d0; --sky:#6fa8dc; --nowc:#ff6a5c; --on-accent:#10202e; --today-bg:#dfe6ec; --today-ink:#2c4358; color-scheme:dark;
   }
 }
@@ -50,6 +52,7 @@ button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
 :focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
 .wrap{max-width:560px;margin:0 auto}
 .k-wake{--c:var(--coral)} .k-work{--c:var(--sky)} .k-life{--c:var(--teal)} .k-night{--c:var(--slate)}
+.k-lav{--c:var(--lav)} .k-pink{--c:var(--pink)} .k-rose{--c:var(--rose)}
 
 /* header */
 .top{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:5;padding-block:14px 8px}
@@ -81,9 +84,15 @@ button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
 .cap::before{content:"";position:absolute;inset:0;background:var(--c);opacity:.2}
 .fill{position:absolute;left:0;right:0;bottom:0;background:var(--c);transition:height .6s ease}
 .ic{position:absolute;left:0;right:0;top:9px;display:flex;justify-content:center;color:var(--fg);opacity:.82}
-.txt{position:absolute;left:128px;right:48px;top:0;display:block;padding-top:1px}
-.txt .t{display:block;font-size:17px;font-weight:700;line-height:1.35;word-break:break-word}
-.txt .s{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.txt{position:absolute;left:128px;right:48px;top:0;display:block;padding-top:0}
+.txt .t{display:block;font-size:17px;font-weight:700;line-height:1.22;word-break:break-word}
+.txt .s{display:block;font-size:12px;line-height:1.3;color:var(--muted);margin-top:0}
+/* 短い予定(後ろの予定が近い・15分以下)は、タイトルと時刻を1行に並べる */
+.txt.cp{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
+.txt.cp .t{font-size:16px;line-height:1.2}
+.txt.cp .s{white-space:nowrap}
+.it.cp .chk{width:24px;height:24px;top:-2px}
+.late{color:var(--nowc);font-weight:700}
 .rem{color:var(--accent-ink);font-weight:700;font-size:13px}
 .rep{color:var(--muted);margin-right:3px}
 .chk{color:var(--on-accent);position:absolute;right:0;top:5px;width:30px;height:30px;border-radius:50%;border:2px solid var(--c);display:grid;place-items:center}
@@ -153,7 +162,7 @@ button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
 .sheet{width:100%;max-width:560px;max-height:92%;overflow:auto;background:var(--surface);border-radius:24px 24px 0 0;padding:18px max(18px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:12px}
 .sheet h2{margin:0;font-size:18px}
 .sheet label{font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:4px}
-.sheet input[type=text],.sheet input[type=date],.sheet input[type=time],.sheet select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--bg);font-size:16px}
+.sheet input[type=text],.sheet input[type=number],.sheet input[type=date],.sheet input[type=time],.sheet select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--bg);font-size:16px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .two>div{min-width:0}
 .chkl{display:flex;align-items:center;gap:8px;font-size:14px!important;color:var(--fg)!important;font-weight:500!important;margin:0!important}
@@ -202,9 +211,12 @@ var KINDS={
   wake:{n:'朝',svg:'<circle cx="12" cy="12" r="4"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/>'},
   work:{n:'作業',svg:'<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>'},
   life:{n:'生活',svg:'<path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"/><path d="M5 19l8-8"/>'},
-  night:{n:'夜',svg:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'}
+  night:{n:'夜',svg:'<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>'},
+  lav:{n:'ラベンダー',svg:'<path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9-4.3-4.1 5.9-.8z"/>'},
+  pink:{n:'ピンク',svg:'<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.6 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>'},
+  rose:{n:'ローズ',svg:'<path d="M12 3l1.8 6.2L20 11l-6.2 1.8L12 19l-1.8-6.2L4 11l6.2-1.8z"/>'}
 };
-var KORDER=['wake','work','life','night'];
+var KORDER=['wake','work','life','night','lav','pink','rose'];
 var CATS=['食事','睡眠','気分','運動','メモ'];
 var TABS=[
   {v:'later',n:'あとで',svg:'<path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l1 3h6l1-3h5"/>'},
@@ -257,9 +269,32 @@ function load(){
 var S=load();
 var view='timeline', sel=today(), logCat='メモ', confirmId=null, Sh=null, curLo=300, curHi=1440, drag=null;
 
+/* ---------- 間隔ルーティン(「N日に1度」の掃除など) ----------
+   保存先は routines と同じコレクション(type:'chore')。同期の設定を変えずに済ませるため。
+   前回やった日 = 初期値 last0 と、完了の記録(done)のうち最も新しい日。 */
+function isChore(r){return r&&r.type==='chore'}
+function daysBetween(a,b){return Math.round((pd(b)-pd(a))/864e5)}
+function choreLast(c,before){
+  var best=c.last0||ymd(new Date(c.ts||Date.now())), suf='|'+c.id;
+  Object.keys(S.done).forEach(function(k){
+    if(!S.done[k]||k.length!==10+suf.length||k.slice(10)!==suf) return;
+    var d=k.slice(0,10);
+    if((!before||d<before)&&d>best) best=d;
+  });
+  return best;
+}
+function choreDue(c,date){return addDays(choreLast(c,date),c.every||1)}
+function fmtMD(s){var d=pd(s);return (d.getMonth()+1)+'/'+d.getDate()+'('+DOW[d.getDay()]+')'}
+
 function itemsFor(date){
-  var w=pd(date).getDay(), out=[];
+  var w=pd(date).getDay(), out=[], td=today();
   S.routines.forEach(function(r){
+    if(isChore(r)){
+      var due=choreDue(r,date), dn=!!S.done[date+'|'+r.id];
+      var late=(date===td&&due<date)?daysBetween(due,date):0;
+      if(dn||due===date||late) out.push({id:r.id,title:r.name,start:tm(r.start||'10:00'),dur:r.dur||30,kind:r.kind||'life',cid:r.id,late:late,every:r.every});
+      return;
+    }
     if(r.days.indexOf(w)>-1) r.items.forEach(function(it){
       out.push({id:it.id,title:it.title,start:tm(it.start),dur:it.dur,kind:it.kind,rid:r.id});
     });
@@ -472,18 +507,23 @@ function renderTimeline(){
   h+='<div class="axis" style="top:0;height:'+H+'px"></div>';
   if(date<td) h+='<div class="axis-on" style="height:'+H+'px"></div>';
   else if(isToday) h+='<div class="axis-on" style="height:'+Math.max(0,Math.min(H,y(nowM)))+'px"></div>';
-  items.forEach(function(i){
+  items.forEach(function(i,ix){
     var key=date+'|'+i.id, done=!!S.done[key], end=i.start+i.dur;
     var hg=Math.max(40,i.dur*PPH/60);
     var st=date<td?'past':date>td?'future':(nowM<i.start?'future':nowM>=end?'past':'now');
     var frac=st==='future'?1:st==='now'?(end-nowM)/i.dur:0;
+    /* 短い予定: 15分以下、または次の予定までの余白が2行ぶん(38px)に満たないとき、タイトルと時刻を1行に並べる */
+    var room=items[ix+1]?(items[ix+1].start-i.start)*PPH/60:1e9;
+    var cp=i.dur<=15||room<38;
+    var tail=i.cid?(i.late?' · <span class="late">'+i.late+'日遅れ</span>':' · '+i.every+'日に1度'):'';
     var sub;
-    if(st==='now'&&!done) sub='<span class="rem">残り'+dt(Math.ceil(end-nowM))+'</span> · '+fm(i.start)+'–'+fm(end);
-    else sub=fm(i.start)+'–'+fm(end)+' · '+dt(i.dur);
-    var ed=i.rid?('data-act="edit-r" data-rid="'+i.rid+'" data-id="'+i.id+'"'):('data-act="edit-t" data-id="'+i.id+'"');
-    h+='<div class="it k-'+i.kind+(done?' done':'')+'" style="top:'+y(i.start)+'px" data-id="'+i.id+'" data-start="'+i.start+'" data-rid="'+(i.rid||'')+'">'
+    if(st==='now'&&!done) sub='<span class="rem">残り'+dt(Math.ceil(end-nowM))+'</span>'+(cp?'':' · '+fm(i.start)+'–'+fm(end));
+    else sub=fm(i.start)+'–'+fm(end)+(cp?'':' · '+dt(i.dur));
+    if(i.cid&&!(cp&&!i.late)) sub+=tail;
+    var ed=i.cid?('data-act="edit-c" data-id="'+i.cid+'"'):i.rid?('data-act="edit-r" data-rid="'+i.rid+'" data-id="'+i.id+'"'):('data-act="edit-t" data-id="'+i.id+'"');
+    h+='<div class="it k-'+i.kind+(done?' done':'')+(cp?' cp':'')+'" style="top:'+y(i.start)+'px" data-id="'+i.id+'" data-start="'+i.start+'" data-rid="'+(i.rid||'')+'" data-cid="'+(i.cid||'')+'">'
       +'<div class="cap" style="height:'+hg+'px"><i class="fill" style="height:'+(frac*100).toFixed(1)+'%"></i><span class="ic">'+icon(i.kind,22)+'</span></div>'
-      +'<button class="txt" '+ed+'><span class="t">'+(i.rid?'<span class="rep" title="ルーティン">↻</span>':'')+esc(i.title)+'</span><span class="s">'+sub+'</span></button>'
+      +'<button class="txt'+(cp?' cp':'')+'" '+ed+'><span class="t">'+((i.rid||i.cid)?'<span class="rep" title="ルーティン">↻</span>':'')+esc(i.title)+'</span><span class="s">'+sub+'</span></button>'
       +'<button class="chk" data-act="done" data-key="'+key+'" aria-label="完了にする">'+CHECK+'</button></div>';
   });
   if(!items.length) h+='<p class="empty">この日の予定はありません。右下の＋で追加できます。</p>';
@@ -510,7 +550,18 @@ function renderMain(){
     h+='<p class="hint">最初に入っている「(例)」は動作確認用のサンプルです。自由に消せます。</p>';
   }
   if(view==='routine'){
-    S.routines.forEach(function(r){
+    var td0=today(), chores=S.routines.filter(isChore).map(function(c){return {c:c,due:choreDue(c,td0)}}).sort(function(a,b){return a.due<b.due?-1:a.due>b.due?1:0});
+    h+='<section class="card rt"><div class="rt-h"><b style="flex:1;font-size:17px">間隔ルーティン</b></div>';
+    chores.forEach(function(o){
+      var c=o.c, last=choreLast(c,null), ago=daysBetween(last,td0), done=!!S.done[td0+'|'+c.id];
+      var nx=done?fmtMD(choreDue(c,addDays(td0,1))):(o.due<td0?'<span class="late">'+daysBetween(o.due,td0)+'日遅れ</span>':o.due===td0?'<b>今日</b>':fmtMD(o.due));
+      h+='<div class="ritem k-'+c.kind+'" style="align-items:center"><button class="grow" data-act="edit-c" data-id="'+c.id+'" style="flex:1;min-width:0;display:flex;align-items:center;gap:10px"><i style="width:26px;height:26px;border-radius:50%;background:var(--c);display:grid;place-items:center;color:var(--fg);flex:none">'+icon(c.kind,16)+'</i>'
+        +'<span style="flex:1;min-width:0"><b style="word-break:break-word">'+esc(c.name)+'</b><span class="s" style="display:block;font-size:12px;color:var(--muted);line-height:1.3">'+c.every+'日に1度 · 前回 '+(ago<=0?'今日':ago+'日前')+' · 次回 '+nx+'</span></span></button>'
+        +'<button class="btn sub" style="padding:6px 12px;font-size:13px;flex:none" data-act="cdone" data-id="'+c.id+'">'+(done?'取り消す':'今日やった')+'</button></div>';
+    });
+    if(!chores.length) h+='<p class="hint" style="margin:0 0 4px">「〇日に1度」の掃除などをここに登録します。</p>';
+    h+='<button class="addrow" data-act="chore-add">＋ 間隔ルーティンを追加</button></section>';
+    S.routines.filter(function(r){return !isChore(r)}).forEach(function(r){
       var items=r.items.slice().sort(function(a,b){return tm(a.start)-tm(b.start)});
       h+='<section class="card rt"><div class="rt-h"><input class="rt-name" data-rid="'+r.id+'" id="rn-'+r.id+'" value="'+esc(r.name)+'" aria-label="ルーティン名">'
         +'<button class="ghost" data-act="rdel" data-rid="'+r.id+'">'+(confirmId===r.id?'もう一度押して削除':'削除')+'</button></div>'
@@ -522,8 +573,9 @@ function renderMain(){
       });
       h+='<button class="addrow" data-act="ritem-add" data-rid="'+r.id+'">＋ 項目を追加</button></section>';
     });
-    if(!S.routines.length) h+='<p class="hint">ルーティンはまだありません。</p>';
-    h+='<p class="hint">曜日を選ぶと、その曜日のタイムラインに毎回自動で表示されます。入力は一度だけです。</p>';
+    if(!S.routines.some(function(r){return !isChore(r)})) h+='<p class="hint">曜日ごとのルーティンはまだありません。</p>';
+    h+='<p class="hint">曜日を選ぶと、その曜日のタイムラインに毎回自動で表示されます。入力は一度だけです。</p>'
+      +'<p class="hint" style="margin-top:6px">間隔ルーティンは、前回やった日からN日後に予定表へ自動で出ます。その日にできなかったら、できるまで毎日「今日」に繰り越されます。</p>';
   }
   if(view==='log'){
     var isT=sel===today();
@@ -571,12 +623,54 @@ function openSheet(cfg){
   if(isT) h+='<div><label for="f-date">日付</label><input type="date" id="f-date" value="'+cfg.date+'"></div>';
   h+='<div'+(isT?'':' style="grid-column:1/-1"')+'><label for="f-start">開始時刻</label><input type="time" id="f-start" value="'+cfg.start+'"></div></div>';
   h+='<div><label for="f-dur">かかる時間</label><select id="f-dur">'+durs.map(function(d){return '<option value="'+d+'"'+(d===cfg.dur?' selected':'')+'>'+dt(d)+'</option>'}).join('')+'</select></div>';
-  h+='<div><label>種類(色)</label><div class="chips" id="kinds">'+KORDER.map(function(k){return '<button type="button" class="kchip k-'+k+(k===cfg.kind?' on':'')+'" data-act="kind" data-k="'+k+'"><i>'+icon(k,15)+'</i>'+KINDS[k].n+'</button>'}).join('')+'</div></div>';
+  h+=kindField(cfg.kind);
   h+='<p class="err" id="f-err" role="alert"></p><div class="acts"><button type="submit" class="btn">保存</button><button type="button" class="btn sub" data-act="close">閉じる</button>'
     +(cfg.id?'<button type="button" class="btn sub danger" id="f-del" data-act="sdel">削除</button>':'')+'</div>';
   $('sheet').innerHTML=h;
   $('sheetbg').hidden=false;
   setTimeout(function(){var f=$('f-title');if(f&&!cfg.id)f.focus()},50);
+}
+function kindField(cur){
+  return '<div><label>種類(色)</label><div class="chips" id="kinds">'+KORDER.map(function(k){return '<button type="button" class="kchip k-'+k+(k===cur?' on':'')+'" data-act="kind" data-k="'+k+'"><i>'+icon(k,15)+'</i>'+KINDS[k].n+'</button>'}).join('')+'</div></div>';
+}
+function choreFromForm(){
+  var every=parseInt($('f-every').value,10)||0;
+  return {id:Sh.id||'_new',every:every,last0:$('f-last').value||today(),ts:Sh.ts||Date.now()};
+}
+function chorePreview(){
+  var el=$('f-prev'); if(!el||!Sh||Sh.mode!=='chore') return;
+  var c=choreFromForm(); if(c.every<1){el.textContent='';return}
+  var due=choreDue(c,'9999-12-31'), td=today();
+  el.textContent='次の予定日: '+(due<td?'今日(予定日を過ぎているため)':fmtMD(due));
+}
+function openChoreSheet(cfg){
+  Sh={mode:'chore',id:cfg.id,ts:cfg.ts,kind:cfg.kind};
+  var durs=[5,10,15,20,30,45,60,90,120,180];
+  if(durs.indexOf(cfg.dur)<0){durs.push(cfg.dur);durs.sort(function(a,b){return a-b})}
+  var h='<h2>'+(cfg.id?'間隔ルーティンを編集':'間隔ルーティンを追加')+'</h2>'
+    +'<div><label for="f-title">タイトル</label><input type="text" id="f-title" value="'+esc(cfg.title)+'" maxlength="60" placeholder="例: 掃除機をかける"></div>'
+    +'<div class="two"><div><label for="f-every">何日に1度</label><input type="number" id="f-every" min="1" max="365" inputmode="numeric" value="'+cfg.every+'"></div>'
+    +'<div><label for="f-start">予定表に出す時刻</label><input type="time" id="f-start" value="'+cfg.start+'"></div></div>'
+    +'<div class="two"><div><label for="f-last">前回やった日</label><input type="date" id="f-last" value="'+cfg.last0+'"></div>'
+    +'<div><label for="f-dur">かかる時間</label><select id="f-dur">'+durs.map(function(d){return '<option value="'+d+'"'+(d===cfg.dur?' selected':'')+'>'+dt(d)+'</option>'}).join('')+'</select></div></div>'
+    +'<p class="hint" id="f-prev" style="margin:-4px 0 0;color:var(--accent-ink);font-weight:700"></p>'
+    +kindField(cfg.kind)
+    +'<p class="err" id="f-err" role="alert"></p><div class="acts"><button type="submit" class="btn">保存</button><button type="button" class="btn sub" data-act="close">閉じる</button>'
+    +(cfg.id?'<button type="button" class="btn sub danger" id="f-del" data-act="sdel">削除</button>':'')+'</div>';
+  $('sheet').innerHTML=h;
+  $('sheetbg').hidden=false;
+  chorePreview();
+  setTimeout(function(){var f=$('f-title');if(f&&!cfg.id)f.focus()},50);
+}
+function saveChore(){
+  var title=$('f-title').value.trim();
+  if(!title){$('f-err').textContent='タイトルを入力してください。';$('f-title').focus();return}
+  var every=parseInt($('f-every').value,10)||0;
+  if(every<1||every>365){$('f-err').textContent='日数は1〜365で入力してください。';$('f-every').focus();return}
+  var o={id:Sh.id||uid(),type:'chore',name:title,days:[],items:[],every:every,start:$('f-start').value||'10:00',dur:+$('f-dur').value||30,kind:Sh.kind,last0:$('f-last').value||today(),ts:Sh.ts||Date.now()};
+  var idx=S.routines.findIndex(function(x){return x.id===o.id});
+  if(idx>-1)S.routines[idx]=o;else S.routines.push(o);
+  save();closeSheet();render();
 }
 function closeSheet(){$('sheetbg').hidden=true;Sh=null;confirmId=null;if(pendingRender){pendingRender=false;render()}}
 function newTask(later){
@@ -628,6 +722,12 @@ document.addEventListener('click',function(e){
     openSheet({mode:'ritem',rid:r.id,id:it.id,title:it.title,start:it.start,dur:it.dur,kind:it.kind});
   }
   else if(a==='ritem-add'){openSheet({mode:'ritem',rid:d.rid,id:null,title:'',start:'09:00',dur:30,kind:'life'})}
+  else if(a==='chore-add'){openChoreSheet({id:null,title:'',every:7,start:'10:00',dur:30,kind:'life',last0:today()})}
+  else if(a==='edit-c'){
+    var c=S.routines.find(function(x){return x.id===d.id&&isChore(x)}); if(!c) return;
+    openChoreSheet({id:c.id,title:c.name,every:c.every||7,start:c.start||'10:00',dur:c.dur||30,kind:c.kind||'life',last0:c.last0||today(),ts:c.ts});
+  }
+  else if(a==='cdone'){var kd=today()+'|'+d.id;if(S.done[kd])delete S.done[kd];else S.done[kd]=true;save();renderMain()}
   else if(a==='done'){if(S.done[d.key])delete S.done[d.key];else S.done[d.key]=true;save();renderTimeline()}
   else if(a==='ldone'){var q=S.tasks.find(function(x){return x.id===d.id});if(q){q.done=!q.done;save();renderMain()}}
   else if(a==='lclear'){S.tasks=S.tasks.filter(function(x){return !(x.done&&!x.start)});save();renderMain()}
@@ -637,6 +737,11 @@ document.addEventListener('click',function(e){
     if(confirmId!=='sheet'){confirmId='sheet';t.textContent='もう一度押して削除';return}
     confirmId=null;
     if(Sh.mode==='task') S.tasks=S.tasks.filter(function(x){return x.id!==Sh.id});
+    else if(Sh.mode==='chore'){
+      var cid=Sh.id;
+      S.routines=S.routines.filter(function(x){return x.id!==cid});
+      Object.keys(S.done).forEach(function(k){if(k.slice(10)==='|'+cid)delete S.done[k]});
+    }
     else{var rr=S.routines.find(function(x){return x.id===Sh.rid});if(rr)rr.items=rr.items.filter(function(x){return x.id!==Sh.id})}
     save();closeSheet();render();
   }
@@ -674,7 +779,8 @@ document.addEventListener('click',function(e){
     S.logs=S.logs.filter(function(x){return x.id!==d.id});confirmId=null;save();renderMain();
   }
 });
-$('sheet').addEventListener('submit',function(e){e.preventDefault();if(Sh&&(Sh.mode==='task'||Sh.mode==='ritem'))saveSheet()});
+$('sheet').addEventListener('submit',function(e){e.preventDefault();if(!Sh)return;if(Sh.mode==='task'||Sh.mode==='ritem')saveSheet();else if(Sh.mode==='chore')saveChore()});
+$('sheet').addEventListener('input',function(e){if(e.target.id==='f-every'||e.target.id==='f-last')chorePreview()});
 $('loginForm').addEventListener('submit',function(e){e.preventDefault();doAuth(false)});
 document.addEventListener('focusout',function(){if(pendingRender)setTimeout(softRender,60)});
 $('sheet').addEventListener('change',function(e){
@@ -692,7 +798,7 @@ $('main').addEventListener('change',function(e){
 $('main').addEventListener('pointerdown',function(e){
   var cap=e.target.closest('.cap'); if(!cap) return;
   var it=cap.parentNode; if(!it||!it.dataset.id) return;
-  drag={it:it,cap:cap,y0:e.clientY,start0:+it.dataset.start,start:+it.dataset.start,moved:false,id:it.dataset.id,rid:it.dataset.rid||'',pid:e.pointerId};
+  drag={it:it,cap:cap,y0:e.clientY,start0:+it.dataset.start,start:+it.dataset.start,moved:false,id:it.dataset.id,rid:it.dataset.rid||'',cid:it.dataset.cid||'',pid:e.pointerId};
   try{cap.setPointerCapture(e.pointerId)}catch(x){}
 });
 $('main').addEventListener('pointermove',function(e){
@@ -714,7 +820,10 @@ function endDrag(e,cancel){
   var d=drag; drag=null;
   if(d.moved&&!cancel&&d.start!==d.start0){
     var s=fmIn(d.start);
-    if(d.rid){
+    if(d.cid){
+      var ch=S.routines.find(function(x){return x.id===d.cid});
+      if(ch) ch.start=s;
+    }else if(d.rid){
       var r=S.routines.find(function(x){return x.id===d.rid});
       var it=r&&r.items.find(function(x){return x.id===d.id});
       if(it) it.start=s;
