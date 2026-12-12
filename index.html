@@ -571,7 +571,8 @@ function renderMain(){
       items.forEach(function(it){
         h+='<button class="ritem k-'+it.kind+'" data-act="edit-r" data-rid="'+r.id+'" data-id="'+it.id+'"><span class="tm">'+fm(tm(it.start))+'</span><i>'+icon(it.kind,16)+'</i><span class="grow" style="flex:1;min-width:0"><b>'+esc(it.title)+'</b> <span class="s" style="font-size:12px;color:var(--muted)">'+dt(it.dur)+'</span></span></button>';
       });
-      h+='<button class="addrow" data-act="ritem-add" data-rid="'+r.id+'">＋ 項目を追加</button></section>';
+      h+='<button class="addrow" data-act="ritem-add" data-rid="'+r.id+'">＋ 項目を追加</button>'
+        +icsBlock('routine',r.id,'iPhoneカレンダーに書き出す(毎週)')+'</section>';
     });
     if(!S.routines.some(function(r){return !isChore(r)})) h+='<p class="hint">曜日ごとのルーティンはまだありません。</p>';
     h+='<p class="hint">曜日を選ぶと、その曜日のタイムラインに毎回自動で表示されます。入力は一度だけです。</p>'
@@ -624,6 +625,7 @@ function openSheet(cfg){
   h+='<div'+(isT?'':' style="grid-column:1/-1"')+'><label for="f-start">開始時刻</label><input type="time" id="f-start" value="'+cfg.start+'"></div></div>';
   h+='<div><label for="f-dur">かかる時間</label><select id="f-dur">'+durs.map(function(d){return '<option value="'+d+'"'+(d===cfg.dur?' selected':'')+'>'+dt(d)+'</option>'}).join('')+'</select></div>';
   h+=kindField(cfg.kind);
+  if(isT) h+=icsBlock('task','','iPhoneカレンダーに書き出す');
   h+='<p class="err" id="f-err" role="alert"></p><div class="acts"><button type="submit" class="btn">保存</button><button type="button" class="btn sub" data-act="close">閉じる</button>'
     +(cfg.id?'<button type="button" class="btn sub danger" id="f-del" data-act="sdel">削除</button>':'')+'</div>';
   $('sheet').innerHTML=h;
@@ -655,6 +657,7 @@ function openChoreSheet(cfg){
     +'<div><label for="f-dur">かかる時間</label><select id="f-dur">'+durs.map(function(d){return '<option value="'+d+'"'+(d===cfg.dur?' selected':'')+'>'+dt(d)+'</option>'}).join('')+'</select></div></div>'
     +'<p class="hint" id="f-prev" style="margin:-4px 0 0;color:var(--accent-ink);font-weight:700"></p>'
     +kindField(cfg.kind)
+    +icsBlock('chore','','iPhoneカレンダーに書き出す(次回の1回分)')
     +'<p class="err" id="f-err" role="alert"></p><div class="acts"><button type="submit" class="btn">保存</button><button type="button" class="btn sub" data-act="close">閉じる</button>'
     +(cfg.id?'<button type="button" class="btn sub danger" id="f-del" data-act="sdel">削除</button>':'')+'</div>';
   $('sheet').innerHTML=h;
@@ -695,6 +698,95 @@ function saveSheet(){
   save();closeSheet();render();
 }
 
+/* ---------- iPhoneカレンダーへの書き出し(.ics) ---------- */
+function icsBlock(src,rid,label){
+  var mid=src==='routine'?'ics-msg-'+rid:'ics-msg';
+  return '<div class="sec" style="margin-top:6px"><label>iPhoneカレンダー</label>'
+    +'<div class="acts"><button type="button" class="btn sub" data-act="ics-go" data-src="'+src+'" data-rid="'+(rid||'')+'">'+label+'</button>'
+    +'<button type="button" class="btn sub" data-act="ics-share" data-src="'+src+'" data-rid="'+(rid||'')+'" style="flex:none">共有で送る</button></div>'
+    +'<p class="hint" id="'+mid+'" role="status" style="margin:0;color:var(--accent-ink)">開始の10分前と開始時に通知が鳴ります。うまく開けないときは「共有で送る」を試してください。</p></div>';
+}
+function icsEsc(s){return String(s).replace(/\\/g,'\\\\').replace(/;/g,'\;').replace(/,/g,'\\,').replace(/\r?\n/g,'\\n')}
+function icsFold(line){
+  var out=[],cur='',n=0,enc=new TextEncoder();
+  for(var ch of line){
+    var b=enc.encode(ch).length;
+    if(n+b>72){out.push(cur);cur=' '+ch;n=1+b}else{cur+=ch;n+=b}
+  }
+  out.push(cur);return out.join('\r\n');
+}
+function icsDT(date,min){
+  var p=date.split('-'), d=new Date(+p[0],+p[1]-1,+p[2],0,min,0);
+  return d.getFullYear()+pad(d.getMonth()+1)+pad(d.getDate())+'T'+pad(d.getHours())+pad(d.getMinutes())+'00';
+}
+function icsBuild(events){
+  var n=new Date(), stamp=n.getUTCFullYear()+pad(n.getUTCMonth()+1)+pad(n.getUTCDate())+'T'+pad(n.getUTCHours())+pad(n.getUTCMinutes())+pad(n.getUTCSeconds())+'Z';
+  var L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//jikanline//JA','CALSCALE:GREGORIAN','METHOD:PUBLISH',
+    'BEGIN:VTIMEZONE','TZID:Asia/Tokyo','BEGIN:STANDARD','DTSTART:19700101T000000','TZOFFSETFROM:+0900','TZOFFSETTO:+0900','TZNAME:JST','END:STANDARD','END:VTIMEZONE'];
+  events.forEach(function(e){
+    L.push('BEGIN:VEVENT','UID:'+e.uid,'DTSTAMP:'+stamp,
+      'DTSTART;TZID=Asia/Tokyo:'+icsDT(e.date,e.start),
+      'DTEND;TZID=Asia/Tokyo:'+icsDT(e.date,e.start+e.dur),
+      'SUMMARY:'+icsEsc(e.title));
+    if(e.rrule) L.push('RRULE:'+e.rrule);
+    L.push('BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc('10分後に「'+e.title+'」'),'TRIGGER:-PT10M','END:VALARM',
+      'BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:'+icsEsc('今は「'+e.title+'」'),'TRIGGER:PT0S','END:VALARM','END:VEVENT');
+  });
+  L.push('END:VCALENDAR');
+  return L.map(icsFold).join('\r\n')+'\r\n';
+}
+var ICSDAY=['SU','MO','TU','WE','TH','FR','SA'];
+function icsCollect(src,rid){
+  if(src==='task'){
+    if(!Sh||Sh.mode!=='task') return {err:'予定の編集画面から押してください。'};
+    var title=$('f-title').value.trim();
+    if(!title) return {err:'タイトルを入力してください。'};
+    if($('f-later').checked) return {err:'「あとで」の予定は時刻がないので書き出せません。'};
+    var date=$('f-date').value||sel, st=$('f-start').value;
+    if(!st) return {err:'開始時刻を入力してください。'};
+    return {events:[{uid:'jikanline-task-'+(Sh.id||uid())+'@jikanline',date:date,start:tm(st),dur:+$('f-dur').value||30,title:title}]};
+  }
+  if(src==='chore'){
+    if(!Sh||Sh.mode!=='chore') return {err:'間隔ルーティンの編集画面から押してください。'};
+    var t2=$('f-title').value.trim(), st2=$('f-start').value||'10:00';
+    if(!t2) return {err:'タイトルを入力してください。'};
+    var c=choreFromForm(); if(c.every<1) return {err:'「何日に1度」を入力してください。'};
+    var due=choreDue(c,'9999-12-31'), td=today();
+    return {events:[{uid:'jikanline-chore-'+(Sh.id||uid())+'-'+(due<td?td:due)+'@jikanline',date:due<td?td:due,start:tm(st2),dur:+$('f-dur').value||30,title:t2}],note:(due<td?'今日':fmtMD(due))+'の分を書き出します。'};
+  }
+  if(src==='routine'){
+    var r=S.routines.find(function(x){return x.id===rid&&!isChore(x)});
+    if(!r) return {err:'ルーティンが見つかりません。'};
+    if(!r.days.length) return {err:'曜日が選ばれていません。'};
+    if(!r.items.length) return {err:'項目がありません。'};
+    var first=today();
+    for(var i=0;i<7&&r.days.indexOf(pd(first).getDay())<0;i++) first=addDays(first,1);
+    var by=r.days.slice().sort().map(function(d){return ICSDAY[d]}).join(',');
+    return {events:r.items.map(function(it){return {uid:'jikanline-r-'+r.id+'-'+it.id+'@jikanline',date:first,start:tm(it.start),dur:it.dur,title:it.title,rrule:'FREQ=WEEKLY;BYDAY='+by}}),note:r.items.length+'件を毎週の予定として書き出します。'};
+  }
+  return {err:'書き出せませんでした。'};
+}
+function icsRun(src,rid,mode){
+  var msg=$(src==='routine'?'ics-msg-'+rid:'ics-msg');
+  function say(t){if(msg)msg.textContent=t}
+  var r=icsCollect(src,rid);
+  if(r.err){say(r.err);return}
+  var text=icsBuild(r.events), file=null;
+  try{file=new File([text],'jikanline.ics',{type:'text/calendar'})}catch(e){}
+  if(mode==='share'){
+    if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+      navigator.share({files:[file],title:'ジカンライン'}).then(function(){say('共有しました。カレンダーを選んで追加してください。')},function(e){if(!e||e.name!=='AbortError')say('共有できませんでした。「書き出す」のほうを試してください。')});
+    }else say('この端末・この開き方では共有が使えません。「書き出す」のほうを試してください。');
+    return;
+  }
+  try{
+    var url=URL.createObjectURL(new Blob([text],{type:'text/calendar;charset=utf-8'}));
+    var a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+    setTimeout(function(){URL.revokeObjectURL(url)},120000);
+    say((r.note?r.note+' ':'')+'カレンダーの追加画面が出なければ、「共有で送る」を試してください。');
+  }catch(e){say('書き出せませんでした。「共有で送る」を試してください。')}
+}
+
 /* ---------- events ---------- */
 document.addEventListener('click',function(e){
   var t=e.target.closest('[data-act]'); if(!t) return;
@@ -722,6 +814,8 @@ document.addEventListener('click',function(e){
     openSheet({mode:'ritem',rid:r.id,id:it.id,title:it.title,start:it.start,dur:it.dur,kind:it.kind});
   }
   else if(a==='ritem-add'){openSheet({mode:'ritem',rid:d.rid,id:null,title:'',start:'09:00',dur:30,kind:'life'})}
+  else if(a==='ics-go'){icsRun(d.src,d.rid,'open')}
+  else if(a==='ics-share'){icsRun(d.src,d.rid,'share')}
   else if(a==='chore-add'){openChoreSheet({id:null,title:'',every:7,start:'10:00',dur:30,kind:'life',last0:today()})}
   else if(a==='edit-c'){
     var c=S.routines.find(function(x){return x.id===d.id&&isChore(x)}); if(!c) return;
