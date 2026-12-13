@@ -180,6 +180,43 @@ button{background:none;border:0;padding:0;cursor:pointer;text-align:left}
 .xj{width:100%;min-height:110px;resize:vertical;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--bg);font-family:var(--mono);font-size:12px}
 .sec{display:flex;flex-direction:column;gap:8px;padding-top:12px;border-top:1px solid var(--line)}
 .sec p{margin:0}
+/* あとで: 左に予定表、右にタスク一覧 */
+body.later{padding-bottom:0}
+.seg{display:flex;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:2px}
+.nav .seg button{width:auto;height:30px;border-radius:15px;padding:0 13px;font-size:13px;font-weight:700;color:var(--fg)}
+.nav .seg button.on{background:var(--accent);color:var(--on-accent)}
+.ls{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:8px;height:420px}
+.ls-tl,.ls-list{overflow-y:auto;overscroll-behavior:contain;min-height:0;-webkit-overflow-scrolling:touch}
+.ls-tl{border:1px solid var(--line);border-radius:16px;background:var(--surface)}
+.ls-tl.over{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.ls-in{position:relative;margin:10px 0}
+.mh{position:absolute;left:0;right:0;border-top:1px solid var(--line)}
+.mh span{position:absolute;left:4px;top:-8px;font-family:var(--mono);font-size:10px;line-height:16px;color:var(--muted);background:var(--surface);padding-right:3px}
+.mb{position:absolute;overflow:hidden;border-radius:8px;padding:1px 5px;background:color-mix(in srgb,var(--c) 26%,var(--surface));border-left:3px solid var(--c);font-size:11px;line-height:1.35}
+.mb b{display:block;word-break:break-all}
+.mb small{display:block;font-size:10px;color:var(--muted);white-space:nowrap}
+.mb.short b{white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.mb.short small,.mb.mid small{display:none}
+.mb.fix{opacity:.6}
+.mb.done b{text-decoration:line-through;color:var(--muted)}
+.mb.pre{z-index:4;border:2px dashed var(--c);background:color-mix(in srgb,var(--c) 14%,var(--surface))}
+.ls-now{position:absolute;left:0;right:0;border-top:1.5px solid var(--nowc);z-index:3;pointer-events:none}
+.ls-list{padding:0 1px 120px}
+.ls-list .list{margin:0;gap:8px}
+.lc{background:var(--surface);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:12px;padding:8px}
+.lc .row{gap:8px;align-items:flex-start}
+.lc .circ{width:24px;height:24px}
+.lc .t{display:block;font-size:14px;line-height:1.3}
+.lc .s{display:block}
+.lc .go{display:block;margin:6px 0 0 auto;border-radius:14px;padding:3px 10px;font-size:12px;font-weight:700;border:1px solid var(--line);background:var(--bg);color:var(--accent-ink)}
+.lc.placed{opacity:.6}
+.lc.done .t{color:var(--muted);text-decoration:line-through}
+.ls-list h2{font-size:12px;color:var(--muted);margin:16px 0 6px}
+[data-drag],.mb,.lc{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.lifted{opacity:.35}
+.ghostcard{position:fixed;z-index:50;pointer-events:none;width:170px;background:var(--surface);border:2px solid var(--c);border-radius:12px;padding:8px 10px;box-shadow:0 8px 22px rgba(30,50,90,.3);font-size:13px;line-height:1.35}
+.ghostcard b{display:block;word-break:break-word}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:30;background:var(--fg);color:var(--bg);border-radius:18px;padding:7px 14px;font-size:13px;max-width:88vw;pointer-events:none}
 @media (prefers-reduced-motion:reduce){.fill{transition:none}}
 </style>
 
@@ -316,7 +353,7 @@ function persistLocal(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e)
 function save(){persistLocal();pushDiff()}
 function softRender(){
   var ae=document.activeElement, typing=ae&&(ae.tagName==='TEXTAREA'||ae.tagName==='INPUT'||ae.tagName==='SELECT');
-  if(drag||!$('sheetbg').hidden||typing){pendingRender=true;return}
+  if(drag||ld||!$('sheetbg').hidden||typing){pendingRender=true;return}
   pendingRender=false;render();
 }
 function localMaps(){
@@ -481,7 +518,8 @@ function renderHead(){
     }
     h+='</div>';
   }else{
-    h+='<div class="ttl"><h1>'+(view==='later'?'あとで':'ルーティン')+'</h1><div class="nav">'+gearBtn()+'</div></div>';
+    var seg=view==='later'?'<div class="seg">'+['今日','明日'].map(function(n,i){return '<button data-act="lday" data-n="'+i+'" aria-pressed="'+(lday===i)+'"'+(lday===i?' class="on"':'')+'>'+n+'</button>'}).join('')+'</div>':'';
+    h+='<div class="ttl"><h1>'+(view==='later'?'あとで':'ルーティン')+'</h1><div class="nav">'+seg+gearBtn()+'</div></div>';
   }
   $('head').innerHTML=h;
 }
@@ -536,19 +574,7 @@ function renderTimeline(){
 function renderMain(){
   var m=$('main'), h='';
   if(view==='timeline'){ m.innerHTML='<div class="tl" id="tl"></div>'; renderTimeline(); return; }
-  if(view==='later'){
-    var L=S.tasks.filter(function(t){return !t.start});
-    h+='<ul class="list">';
-    L.forEach(function(t){
-      h+='<li class="card row k-'+t.kind+'"><button class="circ'+(t.done?' on':'')+'" data-act="ldone" data-id="'+t.id+'" aria-label="完了にする">'+CHECK+'</button>'
-        +'<button class="grow" data-act="edit-t" data-id="'+t.id+'"><span class="t" style="'+(t.done?'color:var(--muted);text-decoration:line-through':'')+'">'+esc(t.title)+'</span><span class="s" style="display:block">'+dt(t.dur)+'</span></button>'
-        +'<button class="btn sub" style="padding:6px 12px;font-size:13px" data-act="sched" data-id="'+t.id+'">時間を決める</button></li>';
-    });
-    h+='</ul>';
-    if(!L.length) h+='<p class="hint">「あとで」は空です。時間を決めていないタスクをここに置けます。</p>';
-    if(L.some(function(t){return t.done})) h+='<p style="margin-top:14px"><button class="btn sub" data-act="lclear">完了したものを片づける</button></p>';
-    h+='<p class="hint">最初に入っている「(例)」は動作確認用のサンプルです。自由に消せます。</p>';
-  }
+  if(view==='later'){ renderLater(); return; }
   if(view==='routine'){
     var td0=today(), chores=S.routines.filter(isChore).map(function(c){return {c:c,due:choreDue(c,td0)}}).sort(function(a,b){return a.due<b.due?-1:a.due>b.due?1:0});
     h+='<section class="card rt"><div class="rt-h"><b style="flex:1;font-size:17px">間隔ルーティン</b></div>';
@@ -599,7 +625,7 @@ function renderMain(){
   }
   m.innerHTML=h;
 }
-function render(){renderHead();renderMain();renderBar()}
+function render(){document.body.classList.toggle('later',view==='later');renderHead();renderBar();renderMain()}
 function scrollNow(){
   var nd=document.querySelector('.now');
   if(nd){var r=nd.getBoundingClientRect();window.scrollTo({top:Math.max(0,window.scrollY+r.top-window.innerHeight*0.4)})}
@@ -687,7 +713,7 @@ function saveSheet(){
     var later=$('f-later').checked, date=$('f-date').value||sel, st=$('f-start').value||nextSlot();
     var obj={id:Sh.id||uid(),title:title,date:later?null:date,start:later?null:st,dur:dur,kind:kind,ts:Date.now()};
     var idx=S.tasks.findIndex(function(t){return t.id===obj.id});
-    if(idx>-1){obj.done=S.tasks[idx].done;if(S.tasks[idx].ts)obj.ts=S.tasks[idx].ts;S.tasks[idx]=obj}else S.tasks.push(obj);
+    if(idx>-1){obj.done=S.tasks[idx].done;if(S.tasks[idx].fromLater||(!S.tasks[idx].start&&!later))obj.fromLater=true;if(S.tasks[idx].ts)obj.ts=S.tasks[idx].ts;S.tasks[idx]=obj}else S.tasks.push(obj);
     if(!later&&date!==sel) sel=date;
   }else{
     var r=S.routines.find(function(x){return x.id===Sh.rid}); if(!r){closeSheet();return}
@@ -791,7 +817,7 @@ function icsRun(src,rid,mode){
 document.addEventListener('click',function(e){
   var t=e.target.closest('[data-act]'); if(!t) return;
   var a=t.dataset.act, d=t.dataset;
-  if(a==='tab'){view=d.v;confirmId=null;render();if(view==='timeline')scrollNow();else window.scrollTo({top:0})}
+  if(a==='tab'){view=d.v;confirmId=null;lscroll=null;render();if(view==='timeline')scrollNow();else window.scrollTo({top:0})}
   else if(a==='day'){sel=d.d;render();if(view==='timeline')scrollNow()}
   else if(a==='nav'){sel=addDays(sel,+d.n);render();if(view==='timeline')scrollNow()}
   else if(a==='today'){sel=today();render();if(view==='timeline')scrollNow()}
@@ -802,12 +828,12 @@ document.addEventListener('click',function(e){
   }
   else if(a==='edit-t'){
     var k=S.tasks.find(function(x){return x.id===d.id}); if(!k) return;
-    openSheet({mode:'task',id:k.id,title:k.title,later:!k.start,date:k.date||sel,start:k.start||nextSlot(),dur:k.dur,kind:k.kind});
+    openSheet({mode:'task',id:k.id,title:k.title,later:!k.start,date:k.date||(view==='later'?lDate():sel),start:k.start||nextSlot(),dur:k.dur,kind:k.kind});
   }
-  else if(a==='sched'){
-    var k2=S.tasks.find(function(x){return x.id===d.id}); if(!k2) return;
-    openSheet({mode:'task',id:k2.id,title:k2.title,later:false,date:sel,start:nextSlot(),dur:k2.dur,kind:k2.kind});
-  }
+  else if(a==='lday'){lday=+d.n;lscroll=null;render()}
+  else if(a==='lnow'){startNow(d.id)}
+  else if(a==='lback'){backToLater(d.id)}
+  else if(a==='pdone'){if(S.done[d.key])delete S.done[d.key];else S.done[d.key]=true;save();renderMain()}
   else if(a==='edit-r'){
     var r=S.routines.find(function(x){return x.id===d.rid}); if(!r) return;
     var it=r.items.find(function(x){return x.id===d.id}); if(!it) return;
@@ -888,6 +914,178 @@ $('main').addEventListener('change',function(e){
     if(r){r.name=e.target.value.trim()||'名称未設定';save()}
   }
 });
+/* ---------- あとで(左: 予定表 / 右: タスク一覧) ---------- */
+var LPPH=72, lday=0, lscroll=null, ld=null, lLo=300, lHi=1440;
+function lDate(){return addDays(today(),lday)}
+function nowMin(){var n=new Date();return n.getHours()*60+n.getMinutes()}
+function miniBlock(o,top,h,left,width,cls,attr,sub){
+  return '<div class="mb k-'+o.kind+cls+(h<30?' short':h<46?' mid':'')+'" style="top:'+top+'px;height:'+h+'px;left:'+left+';width:'+width+'"'+attr+'><b>'+esc(o.title)+'</b><small>'+sub+'</small></div>';
+}
+function renderLater(){
+  var m=$('main'), date=lDate(), label=lday?'明日':'今日';
+  var oldT=$('ls-tl'), oldL=$('ls-list'), st=oldT?oldT.scrollTop:0, sl=oldL?oldL.scrollTop:0;
+  var items=itemsFor(date), lo=300, hi=1440;
+  items.forEach(function(i){lo=Math.min(lo,Math.floor(i.start/60)*60);hi=Math.max(hi,Math.ceil((i.start+i.dur)/60)*60)});
+  hi=Math.min(hi,1800); lLo=lo; lHi=hi;
+  function y(min){return (min-lo)*LPPH/60}
+  var h='<div class="ls"><div class="ls-tl" id="ls-tl" aria-label="'+label+'の予定"><div class="ls-in" id="ls-in" style="height:'+y(hi)+'px">';
+  for(var t=lo;t<=hi;t+=60) h+='<div class="mh" style="top:'+y(t)+'px"><span>'+fm(t)+'</span></div>';
+  /* 重なる予定は横に並べる */
+  var group=[], ends=[], groupEnd=-1;
+  function flush(){
+    group.forEach(function(g){
+      var n=ends.length;
+      h+=miniBlock(g.i,y(g.i.start),Math.max(18,g.i.dur*LPPH/60-2),
+        'calc(36px + (100% - 39px) * '+(g.lane/n)+')','calc((100% - 39px) / '+n+' - 1px)',
+        (S.done[date+'|'+g.i.id]?' done':'')+(g.i.tid?'':' fix'),
+        g.i.tid?' data-drag="block" data-id="'+g.i.tid+'"':'', fm(g.i.start)+'–'+fm(g.i.start+g.i.dur));
+    });
+    group=[];ends=[];
+  }
+  items.forEach(function(i){
+    var end=i.start+Math.max(i.dur,15);
+    if(i.start>=groupEnd) flush();
+    var lane=0; while(lane<ends.length&&ends[lane]>i.start) lane++;
+    ends[lane]=end; group.push({i:i,lane:lane}); groupEnd=Math.max(groupEnd,end);
+  });
+  flush();
+  if(!lday) h+='<div class="ls-now" style="top:'+y(nowMin())+'px"></div>';
+  h+='</div></div><div class="ls-list" id="ls-list"><ul class="list">';
+  var L=S.tasks.filter(function(t){return !t.start});
+  L.forEach(function(t){
+    h+='<li class="lc k-'+t.kind+(t.done?' done':'')+'"'+(t.done?'':' data-drag="card" data-id="'+t.id+'"')+'><div class="row"><button class="circ'+(t.done?' on':'')+'" data-act="ldone" data-id="'+t.id+'" aria-label="完了にする">'+CHECK+'</button>'
+      +'<button class="grow" data-act="edit-t" data-id="'+t.id+'"><span class="t">'+esc(t.title)+'</span><span class="s">'+dt(t.dur)+'</span></button></div>'
+      +(t.done?'':'<button class="go" data-act="lnow" data-id="'+t.id+'">▶ 今からやる</button>')+'</li>';
+  });
+  h+='</ul>';
+  if(!L.length) h+='<p class="hint">「あとで」は空です。右下の＋でタスクを追加できます。</p>';
+  else h+='<p class="hint">長押しして左へドラッグすると、'+label+'の予定に入ります。</p>';
+  if(L.some(function(t){return t.done})) h+='<p style="margin-top:10px"><button class="btn sub" data-act="lclear">完了を片づける</button></p>';
+  var P=S.tasks.filter(function(t){return t.fromLater&&t.start&&t.date===date}).sort(function(a,b){return a.start<b.start?-1:1});
+  if(P.length){
+    h+='<h2>'+label+'に入れた</h2><ul class="list">';
+    P.forEach(function(t){
+      var key=date+'|'+t.id, done=!!S.done[key];
+      h+='<li class="lc placed k-'+t.kind+(done?' done':'')+'"><div class="row"><button class="circ'+(done?' on':'')+'" data-act="pdone" data-key="'+key+'" aria-label="完了にする">'+CHECK+'</button>'
+        +'<button class="grow" data-act="edit-t" data-id="'+t.id+'"><span class="t">'+esc(t.title)+'</span><span class="s">'+fm(tm(t.start))+'〜</span></button></div>'
+        +'<button class="go" data-act="lback" data-id="'+t.id+'">「あとで」に戻す</button></li>';
+    });
+    h+='</ul>';
+  }
+  m.innerHTML=h+'</div></div>';
+  sizeLater();
+  $('ls-list').scrollTop=sl;
+  if(lscroll===null){lscroll=1;$('ls-tl').scrollTop=Math.max(0,y(lday?540:nowMin())-60)}
+  else $('ls-tl').scrollTop=st;
+}
+function sizeLater(){
+  var el=document.querySelector('.ls'); if(!el) return;
+  var bar=document.querySelector('.bar').offsetHeight;
+  el.style.height=Math.max(260,window.innerHeight-el.getBoundingClientRect().top-window.scrollY-bar-4)+'px';
+}
+window.addEventListener('resize',sizeLater);
+var toastTimer=null;
+function toast(msg){
+  var el=document.querySelector('.toast');
+  if(!el){el=document.createElement('div');el.className='toast';el.setAttribute('role','status');document.body.appendChild(el)}
+  el.textContent=msg;clearTimeout(toastTimer);toastTimer=setTimeout(function(){el.remove()},2600);
+}
+function findTask(id){return S.tasks.find(function(x){return x.id===id})}
+function placeTask(id,date,min){
+  var t=findTask(id); if(!t) return;
+  if(!t.start) t.fromLater=true;
+  else if(t.date!==date){delete S.done[t.date+'|'+id]}
+  t.date=date;t.start=fmIn(min);
+  save();render();
+}
+function backToLater(id){
+  var t=findTask(id); if(!t) return;
+  delete S.done[t.date+'|'+id];
+  t.date=null;t.start=null;t.done=false;
+  save();render();toast('「'+t.title+'」を「あとで」に戻しました');
+}
+function startNow(id){
+  var t=findTask(id); if(!t) return;
+  var n=nowMin(); lday=0; lscroll=null;
+  placeTask(id,today(),n);
+  toast('「'+t.title+'」を'+fm(n)+'から始めます');
+}
+
+/* 長押し(マウスはすぐ)でドラッグ */
+function ldStart(){
+  if(!ld||ld.on) return;
+  var t=findTask(ld.id); if(!t){ld=null;return}
+  ld.on=true;ld.task=t;ld.el.classList.add('lifted');
+  var g=document.createElement('div');g.className='ghostcard k-'+t.kind;document.body.appendChild(g);ld.ghost=g;
+  try{if(navigator.vibrate)navigator.vibrate(15)}catch(x){}
+  ldDraw();
+  ld.timer=setInterval(ldAuto,30);
+}
+function inside(el,x,y){var r=el.getBoundingClientRect();return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom}
+function ldDraw(){
+  var tl=$('ls-tl'), list=$('ls-list'), inn=$('ls-in'), t=ld.task, x=ld.x, y=ld.y;
+  var pre=inn.querySelector('.pre'); if(pre) pre.remove();
+  ld.min=null;ld.back=false;
+  var over=inside(tl,x,y), msg;
+  tl.classList.toggle('over',over);
+  if(over){
+    var min=lLo+(y-inn.getBoundingClientRect().top-(ld.grab||0))*60/LPPH;
+    min=Math.max(lLo,Math.min(lHi-t.dur,Math.round(min/5)*5));
+    ld.min=min;
+    msg=fm(min)+'〜'+fm(min+t.dur)+' に配置';
+    inn.insertAdjacentHTML('beforeend',miniBlock(t,(min-lLo)*LPPH/60,Math.max(18,t.dur*LPPH/60-2),'36px','calc(100% - 39px)',' pre','',fm(min)+'–'+fm(min+t.dur)));
+  }else if(ld.type==='block'&&inside(list,x,y)){ld.back=true;msg='「あとで」に戻す'}
+  else msg=ld.type==='block'?'右へ: 「あとで」に戻す':'左の予定表へドラッグ';
+  ld.ghost.innerHTML='<b>'+esc(t.title)+'</b>'+msg;
+  ld.ghost.style.left=Math.max(4,Math.min(window.innerWidth-174,x-60))+'px';
+  ld.ghost.style.top=Math.max(4,y-84)+'px';
+}
+function ldAuto(){
+  if(!ld||!ld.on) return;
+  var tl=$('ls-tl'), r=tl.getBoundingClientRect();
+  if(ld.x<r.left||ld.x>r.right) return;
+  var v=ld.y<r.top+40?-7:ld.y>r.bottom-40?7:0;
+  if(v){var before=tl.scrollTop;tl.scrollTop+=v;if(tl.scrollTop!==before)ldDraw()}
+}
+function ldEnd(cancel){
+  if(!ld) return;
+  var d=ld; ld=null;
+  clearTimeout(d.wait);clearInterval(d.timer);
+  if(!d.on) return;
+  d.ghost.remove();d.el.classList.remove('lifted');
+  var tl=$('ls-tl'); if(tl){tl.classList.remove('over');var pre=tl.querySelector('.pre');if(pre)pre.remove()}
+  /* 指を離した直後のクリックで編集画面が開かないようにする */
+  var stop=function(e){e.stopPropagation();e.preventDefault()};
+  window.addEventListener('click',stop,true);
+  setTimeout(function(){window.removeEventListener('click',stop,true)},60);
+  if(!cancel&&d.min!==null){
+    placeTask(d.id,lDate(),d.min);
+    toast('「'+d.task.title+'」を'+fm(d.min)+'に入れました');
+  }else if(!cancel&&d.back) backToLater(d.id);
+  else if(pendingRender){pendingRender=false;render()}
+}
+$('main').addEventListener('pointerdown',function(e){
+  if(view!=='later'||ld||e.button>0) return;
+  var el=e.target.closest('[data-drag]'); if(!el) return;
+  if(e.target.closest('.go,.circ')) return;
+  var type=el.dataset.drag;
+  ld={el:el,id:el.dataset.id,type:type,pid:e.pointerId,mouse:e.pointerType==='mouse',x0:e.clientX,y0:e.clientY,x:e.clientX,y:e.clientY,on:false,min:null,
+      grab:type==='block'?e.clientY-el.getBoundingClientRect().top:0};
+  if(!ld.mouse) ld.wait=setTimeout(ldStart,350);
+});
+document.addEventListener('pointermove',function(e){
+  if(!ld||e.pointerId!==ld.pid) return;
+  ld.x=e.clientX;ld.y=e.clientY;
+  if(ld.on){ldDraw();return}
+  if(Math.hypot(e.clientX-ld.x0,e.clientY-ld.y0)>(ld.mouse?5:10)){
+    if(ld.mouse) ldStart(); else {clearTimeout(ld.wait);ld=null}
+  }
+});
+document.addEventListener('pointerup',function(e){if(ld&&e.pointerId===ld.pid)ldEnd(false)});
+document.addEventListener('pointercancel',function(e){if(ld&&e.pointerId===ld.pid)ldEnd(true)});
+document.addEventListener('touchmove',function(e){if(ld&&ld.on)e.preventDefault()},{passive:false});
+document.addEventListener('contextmenu',function(e){if(e.target.closest&&e.target.closest('[data-drag]'))e.preventDefault()});
+
 /* ---------- drag to move ---------- */
 $('main').addEventListener('pointerdown',function(e){
   var cap=e.target.closest('.cap'); if(!cap) return;
@@ -1035,7 +1233,7 @@ function drawReceipt(ent){
   $('sheetbg').hidden=false;
 }
 
-setInterval(function(){if(view==='timeline'&&$('sheetbg').hidden&&!drag)renderTimeline()},20000);
+setInterval(function(){if($('sheetbg').hidden&&!drag&&!ld){if(view==='timeline')renderTimeline();else if(view==='later')renderLater()}},20000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&view==='timeline'){if(sel!==today()&&false)sel=today();renderTimeline()}});
 
 render();
