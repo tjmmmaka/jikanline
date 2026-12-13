@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>ジカンライン(閲覧専用)</title>
+<style>
+body{margin:0 auto;max-width:560px;padding:16px;font:16px/1.6 system-ui,sans-serif;background:#eef1f3;color:#1c1f23}
+h1{font-size:20px}h2{font-size:17px;margin:20px 0 6px}
+input,button{font:inherit;width:100%;box-sizing:border-box;padding:10px;margin-bottom:8px;border-radius:10px;border:1px solid #cdd3d9}
+button{background:#3d5a75;color:#fff}
+ul{padding-left:1.2em;margin:0}
+</style>
+</head>
+<body>
+<h1>ジカンライン(閲覧専用)</h1>
+<form id="f" hidden>
+  <label for="m">メールアドレス</label><input id="m" type="email" autocomplete="username" required>
+  <label for="p">パスワード</label><input id="p" type="password" autocomplete="current-password" required>
+  <button type="submit">ログイン</button>
+</form>
+<p id="st" role="status">読み込み中…</p>
+<div id="out"></div>
+
+<script src="firebase-config.js"></script>
+<script type="module">
+// ここに「自分の(メインの)アカウントのユーザーUID」を入れる
+const OWNER_UID = 'RQUTRR38l7gvj0xsXKrv1lmpnmH3';
+
+const B = 'https://www.gstatic.com/firebasejs/10.14.1/';
+const TZ = 'Asia/Tokyo';   // 見る側のブラウザがどの国にあっても日本時間で計算する
+const $ = id => document.getElementById(id);
+const DOW = ['日','月','火','水','木','金','土'];
+const ymdJST = d => new Intl.DateTimeFormat('sv-SE', {timeZone: TZ}).format(d);
+const hmJST = d => new Intl.DateTimeFormat('ja-JP', {timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23'}).format(d);
+const utc = s => new Date(s + 'T00:00:00Z');
+const addDays = (s, n) => { const d = utc(s); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const mins = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+const fm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+
+function itemsFor(date, today, data) {
+  const w = utc(date).getUTCDay(), out = [];
+  for (const r of data.routines) {
+    if (r.type === 'chore') {
+      let last = r.last0 || ymdJST(new Date(r.ts || Date.now()));
+      for (const k of data.done) {
+        const [d, id] = k.split('|');
+        if (id === r.id && d < date && d > last) last = d;
+      }
+      const due = addDays(last, r.every || 1);
+      const done = data.done.has(date + '|' + r.id);
+      const late = date === today && due < date;
+      if (done || due === date || late) out.push({id: r.id, title: r.name, start: mins(r.start || '10:00'), dur: r.dur || 30});
+    } else if ((r.days || []).includes(w)) {
+      for (const it of r.items || []) out.push({id: it.id, title: it.title, start: mins(it.start), dur: it.dur});
+    }
+  }
+  for (const t of data.tasks) {
+    if (t.date === date && t.start) out.push({id: t.id, title: t.title, start: mins(t.start), dur: t.dur});
+  }
+  return out.sort((a, b) => a.start - b.start);
+}
+
+function render(data) {
+  const now = new Date(), today = ymdJST(now);
+  $('out').textContent = '';
+  [['今日', today], ['明日', addDays(today, 1)]].forEach(([label, date]) => {
+    const h = document.createElement('h2');
+    h.textContent = `${label} ${date}(${DOW[utc(date).getUTCDay()]})`;
+    const ul = document.createElement('ul');
+    const items = itemsFor(date, today, data);
+    for (const i of items) {
+      const li = document.createElement('li');
+      li.textContent = `${fm(i.start)}〜${fm(i.start + i.dur)} ${i.title}` + (data.done.has(date + '|' + i.id) ? '(完了)' : '');
+      ul.appendChild(li);
+    }
+    if (!items.length) ul.appendChild(Object.assign(document.createElement('li'), {textContent: '予定なし'}));
+    $('out').append(h, ul);
+  });
+  $('st').textContent = `取得: ${today} ${hmJST(now)}(日本時間)。最新にするには再読み込みしてください。`;
+}
+
+try {
+  const [app, auth, fs] = await Promise.all(['app', 'auth', 'firestore'].map(n => import(`${B}firebase-${n}.js`)));
+  // 'viewer' という別名にすることで、同じ端末の本体アプリのログイン状態に影響しない
+  const fb = app.initializeApp(window.JIKANLINE_FIREBASE, 'viewer');
+  const au = auth.getAuth(fb), db = fs.getFirestore(fb);
+  const load = async col => (await fs.getDocsFromServer(fs.collection(db, 'users', OWNER_UID, col))).docs;
+
+  $('f').addEventListener('submit', async e => {
+    e.preventDefault();
+    $('st').textContent = 'ログイン中…';
+    try { await auth.signInWithEmailAndPassword(au, $('m').value.trim(), $('p').value); }
+    catch (err) { $('st').textContent = 'ログインできませんでした(' + err.code + ')'; }
+  });
+
+  auth.onAuthStateChanged(au, async user => {
+    $('f').hidden = !!user;
+    $('out').textContent = '';
+    if (!user) { $('st').textContent = 'ログインしてください。'; return; }
+    try {
+      const [tasks, routines, done] = await Promise.all(['tasks', 'routines', 'done'].map(load));
+      render({tasks: tasks.map(d => d.data()), routines: routines.map(d => d.data()), done: new Set(done.map(d => d.id))});
+    } catch (err) {
+      $('st').textContent = '予定を読めませんでした(' + err.code + ')。UIDとFirestoreのルールを確認してください。';
+    }
+  });
+} catch (e) {
+  $('st').textContent = '読み込みに失敗しました。通信を確認してください。';
+}
+</script>
+</body>
+</html>
